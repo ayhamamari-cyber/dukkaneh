@@ -803,3 +803,5 @@ button.send:disabled,button.copy:disabled{opacity:.6;cursor:wait}
 .fzn{grid-column:1/-1;font-size:13px;color:var(--mut);padding:2px 4px 6px}
 .readybox{background:#fff8e6;border:1.5px solid var(--gold,#e3b956);border-radius:14px;padding:12px 14px;margin:0 0 10px}
 .readybox ul{margin:6px 0 8px;padding-inline-start:20px;font-size:14px;line-height:1.7}
+
+.envbar{position:sticky;top:0;z-index:60;background:#7a1f1f;color:#fff;text-align:center;font-size:13px;font-weight:700;padding:6px 10px}

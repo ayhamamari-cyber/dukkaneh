@@ -76,6 +76,7 @@ export async function adjustStock(db, store, productId, body, user) {
       db.prepare("INSERT INTO guard(ok) VALUES ((SELECT 1 FROM products WHERE store_id=? AND id=? AND stock IS NOT NULL))").bind(store.id, productId),
       db.prepare("UPDATE products SET stock = stock + ?, updated_at=? WHERE store_id=? AND id=?").bind(delta, Date.now(), store.id, productId),
       audit(db, store.id, user.email, "stock.adjust", productId, { delta }),
+      db.prepare("UPDATE store_config SET stock_version=stock_version+1 WHERE store_id=?").bind(store.id),
       db.prepare("DELETE FROM guard"),
     ]);
   } catch (e) {

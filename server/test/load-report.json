@@ -1,0 +1,339 @@
+{
+ "note": "local workerd + local D1 on a 2-core sandbox; indicates correctness under concurrency, not Cloudflare capacity",
+ "report": [
+  {
+   "vus": 10,
+   "seconds": 1.08,
+   "rps": 76,
+   "ordersOk": 10,
+   "ordersInDb": 10,
+   "duplicates": 0,
+   "endpoints": {
+    "catalog": {
+     "n": 10,
+     "p50": 82,
+     "p95": 83,
+     "p99": 83,
+     "errors5xx": 0,
+     "codes": {
+      "200": 10
+     },
+     "rowsReadPerReq": 186.2,
+     "rowsWrittenPerReq": 0
+    },
+    "admin-poll": {
+     "n": 2,
+     "p50": 77,
+     "p95": 77,
+     "p99": 77,
+     "errors5xx": 0,
+     "codes": {
+      "200": 2
+     },
+     "rowsReadPerReq": 2,
+     "rowsWrittenPerReq": 0
+    },
+    "quote": {
+     "n": 30,
+     "p50": 37,
+     "p95": 57,
+     "p99": 58,
+     "errors5xx": 0,
+     "codes": {
+      "200": 30
+     },
+     "rowsReadPerReq": 6.8,
+     "rowsWrittenPerReq": 0
+    },
+    "order": {
+     "n": 10,
+     "p50": 104,
+     "p95": 106,
+     "p99": 106,
+     "errors5xx": 0,
+     "codes": {
+      "201": 10
+     },
+     "rowsReadPerReq": 22.8,
+     "rowsWrittenPerReq": 19
+    },
+    "order-retry": {
+     "n": 10,
+     "p50": 79,
+     "p95": 90,
+     "p99": 90,
+     "errors5xx": 0,
+     "codes": {
+      "200": 10
+     },
+     "rowsReadPerReq": 9.3,
+     "rowsWrittenPerReq": 1
+    },
+    "track": {
+     "n": 20,
+     "p50": 41,
+     "p95": 59,
+     "p99": 59,
+     "errors5xx": 0,
+     "codes": {
+      "200": 20
+     },
+     "rowsReadPerReq": 6.5,
+     "rowsWrittenPerReq": 0
+    }
+   }
+  },
+  {
+   "vus": 50,
+   "seconds": 2.19,
+   "rps": 183.2,
+   "ordersOk": 49,
+   "ordersInDb": 49,
+   "duplicates": 0,
+   "endpoints": {
+    "admin-poll": {
+     "n": 4,
+     "p50": 82,
+     "p95": 148,
+     "p99": 148,
+     "errors5xx": 0,
+     "codes": {
+      "200": 4
+     },
+     "rowsReadPerReq": 132.8,
+     "rowsWrittenPerReq": 0
+    },
+    "catalog": {
+     "n": 50,
+     "p50": 162,
+     "p95": 192,
+     "p99": 192,
+     "errors5xx": 0,
+     "codes": {
+      "200": 50
+     },
+     "rowsReadPerReq": 2,
+     "rowsWrittenPerReq": 0
+    },
+    "quote": {
+     "n": 150,
+     "p50": 162,
+     "p95": 184,
+     "p99": 186,
+     "errors5xx": 0,
+     "codes": {
+      "200": 150
+     },
+     "rowsReadPerReq": 7,
+     "rowsWrittenPerReq": 0
+    },
+    "order": {
+     "n": 50,
+     "p50": 470,
+     "p95": 499,
+     "p99": 500,
+     "errors5xx": 0,
+     "codes": {
+      "201": 49,
+      "409": 1
+     },
+     "rowsReadPerReq": 23.6,
+     "rowsWrittenPerReq": 18.6
+    },
+    "order-retry": {
+     "n": 50,
+     "p50": 185,
+     "p95": 247,
+     "p99": 248,
+     "errors5xx": 0,
+     "codes": {
+      "200": 49,
+      "409": 1
+     },
+     "rowsReadPerReq": 9.9,
+     "rowsWrittenPerReq": 1
+    },
+    "track": {
+     "n": 98,
+     "p50": 103,
+     "p95": 123,
+     "p99": 135,
+     "errors5xx": 0,
+     "codes": {
+      "200": 98
+     },
+     "rowsReadPerReq": 6.9,
+     "rowsWrittenPerReq": 0
+    }
+   }
+  },
+  {
+   "vus": 100,
+   "seconds": 3.72,
+   "rps": 214.6,
+   "ordersOk": 96,
+   "ordersInDb": 96,
+   "duplicates": 0,
+   "endpoints": {
+    "catalog": {
+     "n": 100,
+     "p50": 402,
+     "p95": 427,
+     "p99": 428,
+     "errors5xx": 0,
+     "codes": {
+      "200": 100
+     },
+     "rowsReadPerReq": 2,
+     "rowsWrittenPerReq": 0
+    },
+    "admin-poll": {
+     "n": 6,
+     "p50": 169,
+     "p95": 484,
+     "p99": 484,
+     "errors5xx": 0,
+     "codes": {
+      "200": 6
+     },
+     "rowsReadPerReq": 241.5,
+     "rowsWrittenPerReq": 0
+    },
+    "quote": {
+     "n": 300,
+     "p50": 327,
+     "p95": 460,
+     "p99": 465,
+     "errors5xx": 0,
+     "codes": {
+      "200": 300
+     },
+     "rowsReadPerReq": 6.9,
+     "rowsWrittenPerReq": 0
+    },
+    "order": {
+     "n": 100,
+     "p50": 717,
+     "p95": 886,
+     "p99": 886,
+     "errors5xx": 0,
+     "codes": {
+      "201": 96,
+      "409": 4
+     },
+     "rowsReadPerReq": 23.2,
+     "rowsWrittenPerReq": 18.2
+    },
+    "order-retry": {
+     "n": 100,
+     "p50": 342,
+     "p95": 403,
+     "p99": 404,
+     "errors5xx": 0,
+     "codes": {
+      "200": 96,
+      "409": 4
+     },
+     "rowsReadPerReq": 9.9,
+     "rowsWrittenPerReq": 1
+    },
+    "track": {
+     "n": 192,
+     "p50": 162,
+     "p95": 207,
+     "p99": 216,
+     "errors5xx": 0,
+     "codes": {
+      "200": 192
+     },
+     "rowsReadPerReq": 6.9,
+     "rowsWrittenPerReq": 0
+    }
+   }
+  },
+  {
+   "vus": 250,
+   "seconds": 8.23,
+   "rps": 241.9,
+   "ordersOk": 240,
+   "ordersInDb": 240,
+   "duplicates": 0,
+   "endpoints": {
+    "admin-poll": {
+     "n": 11,
+     "p50": 379,
+     "p95": 1094,
+     "p99": 1094,
+     "errors5xx": 0,
+     "codes": {
+      "200": 11
+     },
+     "rowsReadPerReq": 428.6,
+     "rowsWrittenPerReq": 0
+    },
+    "catalog": {
+     "n": 250,
+     "p50": 998,
+     "p95": 1058,
+     "p99": 1064,
+     "errors5xx": 0,
+     "codes": {
+      "200": 250
+     },
+     "rowsReadPerReq": 2,
+     "rowsWrittenPerReq": 0
+    },
+    "quote": {
+     "n": 750,
+     "p50": 803,
+     "p95": 1062,
+     "p99": 1082,
+     "errors5xx": 0,
+     "codes": {
+      "200": 750
+     },
+     "rowsReadPerReq": 7,
+     "rowsWrittenPerReq": 0
+    },
+    "order": {
+     "n": 250,
+     "p50": 1697,
+     "p95": 1862,
+     "p99": 1863,
+     "errors5xx": 0,
+     "codes": {
+      "201": 240,
+      "409": 10
+     },
+     "rowsReadPerReq": 23.4,
+     "rowsWrittenPerReq": 18.3
+    },
+    "order-retry": {
+     "n": 250,
+     "p50": 803,
+     "p95": 890,
+     "p99": 1052,
+     "errors5xx": 0,
+     "codes": {
+      "200": 240,
+      "409": 10
+     },
+     "rowsReadPerReq": 10,
+     "rowsWrittenPerReq": 1
+    },
+    "track": {
+     "n": 480,
+     "p50": 498,
+     "p95": 666,
+     "p99": 668,
+     "errors5xx": 0,
+     "codes": {
+      "200": 480
+     },
+     "rowsReadPerReq": 7,
+     "rowsWrittenPerReq": 0
+    }
+   }
+  }
+ ]
+}

@@ -20,7 +20,7 @@ const CATALOG = [
   { id: "last", c: "مشروبات", n: "آخر قنينة", u: "قنينة", p: 20, e: "🍾", stock: 1 },
   { id: "five", c: "مشروبات", n: "خمس علب", u: "علبة", p: 4, e: "🥫", stock: 5 },
   { id: "pz", c: "مونة", n: "منتج بدون سعر", u: "كيس", p: 0, e: "❓" },
-  { id: "xss", c: "مونة", n: "<img src=x onerror=alert(1)>", u: "كيس", p: 3, e: "🧪" },
+  { id: "xss", c: "مونة", n: 'x" src="x" onerror="alert(1)', u: "كيس", p: 3, e: "🧪" },
 ];
 const CFG = { fee: 15, freeOver: 150, minOrder: 30, card: true, hours: "7–22", coupons: { WELCOME10: { pct: 10, min: 50, show: true }, HIDDEN20: { amt: 20 }, SHIPFREE: { ship: true } } };
 const cust = (o = {}) => ({ idem: idem(), name: "زبون تجربة", phone: ph(), addr: "شارع 1، بناية 2", ship: { mode: "d" }, pay: "cash", items: [{ id: "p001", q: 3 }], ...o });
@@ -143,6 +143,8 @@ test("30 customers race for the last item: exactly one wins, stock never negativ
   assert.ok(lost.every(r => r.body.error === "unavailable"));
   const cat = await api("GET", A + "/admin/catalog", { tok: OWNER_A() });
   assert.equal(cat.body.items.find(p => p.id === "last").stock, 0);
+  const pub = await api("GET", A + "/catalog");
+  assert.equal(pub.body.items.find(p => p.id === "last").oos, true, "public catalog must show the sold-out item right away");
 });
 test("stock 5, 30 parallel orders of 1: exactly 5 succeed", async () => {
   const rs = await Promise.all(Array.from({ length: 30 }, (_, i) => api("POST", A + "/orders", { ip: ip(), body: cust({ phone: "05" + String(40000000 + i).padStart(8, "0"), items: [{ id: "five", q: 1 }, { id: "p001", q: 3 }] }) })));
@@ -305,6 +307,8 @@ test("images: real JPEG stored and served; disguised content rejected", async ()
   const evil = cat2.body.items.concat([{ id: "evil", c: "x", n: "x", u: "x", p: 1, img: "data:image/jpeg;base64," + Buffer.from("<svg onload=alert(1)>").toString("base64") }]);
   const bad = await api("PUT", A + "/admin/catalog", { tok: OWNER_A(), body: { baseVersion: cat2.body.catalogVersion, items: evil } });
   assert.equal(bad.status, 400); assert.equal(bad.body.error, "invalid_image");
+  const tag = await api("PUT", A + "/admin/catalog", { tok: OWNER_A(), body: { baseVersion: cat2.body.catalogVersion, items: cat2.body.items.concat([{ id: "tag", c: "x", n: "<script>alert(1)</script>", u: "x", p: 1 }]) } });
+  assert.equal(tag.status, 400); assert.equal(tag.body.error, "invalid_chars");
   const ext = await api("PUT", A + "/admin/catalog", { tok: OWNER_A(), body: { baseVersion: cat2.body.catalogVersion, items: cat2.body.items.concat([{ id: "ext", c: "x", n: "x", u: "x", p: 1, img: "https://evil.example/x.png" }]) } });
   assert.equal(ext.status, 400);
 });

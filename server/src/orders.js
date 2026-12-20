@@ -118,6 +118,7 @@ export async function createOrder(db, store, body, { source = "web", actor = "cu
     if (take > 0) stmts.push(db.prepare("UPDATE products SET stock = stock - ? WHERE store_id=? AND id=?").bind(take, sid, l.p.id));
   });
   stmts.push(db.prepare("INSERT INTO order_events(store_id,order_id,at,from_st,to_st,actor) VALUES(?,?,?,NULL,'new',?)").bind(sid, id, now, actor));
+  if (q.lines.some(l => l.p.stock !== null)) stmts.push(db.prepare("UPDATE store_config SET stock_version=stock_version+1 WHERE store_id=?").bind(sid));
   try {
     await db.batch(stmts);
   } catch (e) {
@@ -130,9 +131,18 @@ export async function createOrder(db, store, body, { source = "web", actor = "cu
   return { order: await db.prepare("SELECT * FROM orders WHERE store_id=? AND id=?").bind(sid, id).first(), replay: false };
 }
 
-export async function orderView(db, store, o, { admin = false } = {}) {
-  const items = (await db.prepare("SELECT line,product_id,name,unit,kind,qty,amount,unit_price,line_total,regular,sub_pref FROM order_items WHERE store_id=? AND order_id=? ORDER BY line").bind(store.id, o.id).all()).results;
-  const events = (await db.prepare("SELECT at,from_st,to_st,actor,note,eta FROM order_events WHERE store_id=? AND order_id=? ORDER BY at").bind(store.id, o.id).all()).results;
+export async function orderView(db, store, o, opts = {}) { return (await orderViews(db, store, [o], opts))[0]; }
+// Builds views for many orders with one items query and one events query per 90 orders.
+export async function orderViews(db, store, rows, { admin = false } = {}) {
+  const items = new Map(), events = new Map();
+  for (let i = 0; i < rows.length; i += 90) {
+    const ids = rows.slice(i, i + 90).map(o => o.id); const ph = ids.map(() => "?").join(",");
+    (await db.prepare(`SELECT order_id,line,product_id,name,unit,kind,qty,amount,unit_price,line_total,regular,sub_pref FROM order_items WHERE store_id=? AND order_id IN (${ph}) ORDER BY order_id,line`).bind(store.id, ...ids).all()).results.forEach(r => { if (!items.has(r.order_id)) items.set(r.order_id, []); items.get(r.order_id).push(r); });
+    (await db.prepare(`SELECT order_id,at,from_st,to_st,actor,note,eta FROM order_events WHERE store_id=? AND order_id IN (${ph}) ORDER BY order_id,at,rowid`).bind(store.id, ...ids).all()).results.forEach(r => { if (!events.has(r.order_id)) events.set(r.order_id, []); events.get(r.order_id).push(r); });
+  }
+  return rows.map(o => viewOf(o, items.get(o.id) || [], events.get(o.id) || [], admin));
+}
+function viewOf(o, items, events, admin) {
   const v = {
     id: o.id, no: o.legacy_no || ("DK-" + o.no), status: o.status, st: legacySt(o.status), ts: o.created_at, t: o.updated_at, version: o.version, source: o.source,
     ship: o.ship_mode === "p" ? "استلام من الدكانة" : "توصيل للبيت" + (o.slot ? " • " + o.slot : " • بأسرع وقت"), shipMode: o.ship_mode,
@@ -171,6 +181,7 @@ export async function changeStatus(db, store, id, { from, to, note, eta }, actor
     if (to === "cancelled") {
       const items = (await db.prepare("SELECT product_id, stock_taken FROM order_items WHERE store_id=? AND order_id=? AND stock_taken>0").bind(sid, id).all()).results;
       for (const it of items) stmts.push(db.prepare("UPDATE products SET stock = CASE WHEN stock IS NULL THEN NULL ELSE stock + ? END WHERE store_id=? AND id=?").bind(it.stock_taken, sid, it.product_id));
+      if (items.length) stmts.push(db.prepare("UPDATE store_config SET stock_version=stock_version+1 WHERE store_id=?").bind(sid));
     }
     stmts.push(db.prepare("INSERT INTO order_events(store_id,order_id,at,from_st,to_st,actor,note,eta) VALUES(?,?,?,?,?,?,?,?)").bind(sid, id, now, o.status, to, actor, note, eta));
   } else {

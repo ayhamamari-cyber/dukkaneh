@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>دكانتنا — نسخ احتياطي لقاعدة البيانات القديمة</title>
+<style>
+body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#fff;color:#141311;margin:0;padding:20px;max-width:720px;margin-inline:auto;line-height:1.6}
+h1{font-size:22px;margin:0 0 6px}p{margin:6px 0}.u{color:#6b6b6b;font-size:14px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 16px;margin:6px 0;cursor:pointer;width:100%;background:#141311;color:#e3b956}
+button.sec{background:#fff;color:#141311;border:1.5px solid #141311}button:disabled{opacity:.5}
+.box{border:1.5px solid #e3b956;border-radius:14px;padding:14px;margin:14px 0}#log{white-space:pre-wrap;font-size:14px;background:#faf7ef;border-radius:10px;padding:10px;min-height:40px}
+.ok{color:#1d7a3a}.bad{color:#b42318}
+</style></head><body>
+<h1>🗄️ نسخ احتياطي لبيانات Firestore</h1>
+<p class="u">لصاحب الدكانة بس. هالصفحة <b>بتقرأ</b> البيانات وما بتغيّر ولا اشي، إلا زر «رجّع طلبات» تحت (للرجوع للنظام القديم وقت الطوارئ).</p>
+<div class="box"><button id="login">🔑 ادخل بحساب صاحب الدكانة</button><p id="who" class="u"></p></div>
+<div class="box"><button id="go" disabled>💾 نزّل نسخة كاملة (منتجات، صور، إعدادات، طلبات)</button>
+<button id="check" class="sec">🔎 افحص ملف نسخة وقارنه بقاعدة البيانات</button><input type="file" id="f1" accept=".json,application/json" hidden></div>
+<div class="box"><p class="u">طوارئ فقط: إذا رجعنا للنظام القديم، هالزر بيضيف لـ Firestore الطلبات اللي انعملت بالنظام الجديد (من ملف نسخة الخادم الجديد). الطلبات الموجودة ما بتتكرر.</p>
+<button id="back" class="sec" disabled>⬆️ رجّع طلبات من نسخة الخادم الجديد إلى Firestore</button><input type="file" id="f2" accept=".json,application/json" hidden></div>
+<div id="log"></div>
+<script type="module">
+const $=id=>document.getElementById(id);const log=(t,c)=>{const d=document.createElement("div");if(c)d.className=c;d.textContent=t;$("log").appendChild(d)};
+const sha=async s=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,"0")).join("");
+let L=window.__LEGACY;   // tests inject a fake; otherwise the real Firebase SDK
+if(!L){
+ await import("./config.js").catch(()=>{});const cfg=window.FIREBASE_CONFIG||{};const G="https://www.gstatic.com/firebasejs/10.12.2/";
+ const [A,F,U]=await Promise.all([import(G+"firebase-app.js"),import(G+"firebase-firestore.js"),import(G+"firebase-auth.js")]);
+ const app=A.initializeApp(cfg),db=F.getFirestore(app),auth=U.getAuth(app);const {doc,getDoc,getDocs,setDoc,updateDoc,collection}=F;
+ L={projectId:cfg.projectId,
+  onAuth:cb=>U.onAuthStateChanged(auth,cb),login:()=>U.signInWithPopup(auth,new U.GoogleAuthProvider()),
+  getDoc:async(c,id)=>{const s=await getDoc(doc(db,c,id));return s.exists()?s.data():null},
+  list:async c=>{const out=[];(await getDocs(collection(db,c))).forEach(d=>out.push({id:d.id,data:d.data()}));return out},
+  create:(c,id,v)=>setDoc(doc(db,c,id),v),update:(c,id,v)=>updateDoc(doc(db,c,id),v)};
+}
+async function readAll(){
+ const catalog=(await L.getDoc("catalog","main"))||{items:[]},config=(await L.getDoc("config","main"))||{cfg:{}};
+ const images={};(await L.list("images")).forEach(d=>images[d.id]=d.data.d);
+ const orders=(await L.list("orders")).map(d=>({...d.data,id:d.id})).sort((a,b)=>(a.ts||0)-(b.ts||0));
+ return {format:"dukkaneh-firestore-backup",version:1,project:L.projectId,exportedAt:Date.now(),catalog,config,images,orders,counts:{products:(catalog.items||[]).length,images:Object.keys(images).length,orders:orders.length}}}
+L.onAuth(u=>{$("who").textContent=u?("داخل كـ "+u.email):"مش داخل";$("go").disabled=$("back").disabled=!u});
+$("login").onclick=()=>L.login().catch(e=>log("✗ "+e.message,"bad"));
+$("go").onclick=async()=>{$("go").disabled=true;log("عم نقرأ كل البيانات…");
+ try{const bk=await readAll();bk.sha256={};for(const k of ["catalog","config","images","orders"])bk.sha256[k]=await sha(JSON.stringify(bk[k]));
+  const missing=(bk.catalog.items||[]).filter(p=>typeof p.img==="string"&&p.img.startsWith("fs:")&&!bk.images[p.img.slice(3)]).length;
+  const blob=new Blob([JSON.stringify(bk)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="dukkaneh-firestore-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";document.body.appendChild(a);a.click();
+  log(`✓ نزلت النسخة: ${bk.counts.products} منتج، ${bk.counts.images} صورة، ${bk.counts.orders} طلب${missing?` — ⚠️ ${missing} صورة ناقصة بالأصل`:""}. الملف فيه بيانات زبائن: احفظه بمكان آمن.`,"ok")}
+ catch(e){log("✗ ما زبطت: "+e.message,"bad")}finally{$("go").disabled=false}};
+$("check").onclick=()=>$("f1").click();
+$("f1").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+ try{const bk=JSON.parse(await f.text());if(bk.format!=="dukkaneh-firestore-backup")throw new Error("مش ملف نسخة Firestore");
+  for(const k of ["catalog","config","images","orders"]){if((await sha(JSON.stringify(bk[k])))!==bk.sha256[k])throw new Error("القسم "+k+" تالف أو متغيّر")}
+  log(`✓ الملف سليم: ${bk.catalog.items.length} منتج، ${Object.keys(bk.images).length} صورة، ${bk.orders.length} طلب`,"ok");
+  if(!$("go").disabled){const cur=await readAll();const have=new Set(bk.orders.map(o=>o.id));const extra=cur.orders.filter(o=>!have.has(o.id));
+   log(`قاعدة البيانات هلأ: ${cur.counts.products} منتج، ${cur.counts.images} صورة، ${cur.counts.orders} طلب — ${extra.length?extra.length+" طلب جديد بعد النسخة (خذ نسخة جديدة قبل النقل)":"ما في طلبات جديدة بعد النسخة"}`,extra.length?"bad":"ok")}}
+ catch(err){log("✗ "+err.message,"bad")}};
+const ST={new:0,accepted:0,preparing:1,ready:2,out:3,completed:5,cancelled:-1};
+$("back").onclick=()=>$("f2").click();
+$("f2").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+ try{const ex=JSON.parse(await f.text());if(ex.format!=="dukkaneh-d1-export")throw new Error("مش ملف نسخة من الخادم الجديد");
+  for(const [k,v] of Object.entries(ex.data)){if((await sha(JSON.stringify(v)))!==ex.sha256[k])throw new Error("القسم "+k+" تالف")}
+  const have=new Set((await L.list("orders")).map(d=>d.id));const items={};ex.data.order_items.forEach(i=>(items[i.order_id]=items[i.order_id]||[]).push(i));
+  let added=0,skipped=0;
+  for(const o of ex.data.orders){if(have.has(o.id)||o.source==="import"){skipped++;continue}
+   const lines=(items[o.id]||[]).map(i=>({n:i.name,q:i.kind==="amount"?"₪"+i.amount/100:i.qty,c:i.line_total/100}));
+   const no=o.legacy_no||("DK-"+o.no);
+   const doc={no,ts:o.created_at,items:Object.fromEntries(lines.map(l=>[l.n,l.q])),total:o.total/100,delUnknown:o.delivery===null&&o.ship_mode==="d",ship:o.ship_mode==="p"?"استلام من الدكانة":"توصيل للبيت"+(o.slot?" • "+o.slot:""),addr:o.addr||"",pay:o.pay==="card"?"بطاقة عند الاستلام":"نقدًا عند الاستلام",eta:o.eta||"",lines,sums:{sub:o.subtotal/100,disc:o.discount/100,cp:o.coupon_disc/100,del:o.delivery===null?null:o.delivery/100,grand:o.total/100},coupon:o.coupon_code||"",notes:o.notes||"",name:o.name,phone:o.phone,msg:"طلب منقول من الخادم الجديد #"+no,id:o.id,st:0,mk:false};
+   await L.create("orders",o.id,doc);if(ST[o.status]!==0)await L.update("orders",o.id,{st:ST[o.status],t:Date.now()});added++}
+  log(`✓ انضاف ${added} طلب لـ Firestore، و${skipped} كانوا موجودين أو منقولين أصلًا`,"ok")}
+ catch(err){log("✗ "+err.message,"bad")}};
+</script></body></html>

@@ -36,4 +36,17 @@ export async function ensureSchema(env) {
   await env.CORE.batch(statements(CORE_SQL).map(s => env.CORE.prepare(s)));
   for (const k of Object.keys(env).filter(k => /^SHARD_\d+$/.test(k))) await env[k].batch(statements(SHARD_SQL).map(s => env[k].prepare(s)));
   migrated = true;
+  // Staging convenience: BOOTSTRAP_STORE="slug|Name|owner@email" creates the first store once.
+  if (env.BOOTSTRAP_STORE) {
+    const [slug, name, owner] = String(env.BOOTSTRAP_STORE).split("|").map(x => (x || "").trim());
+    const n = (await env.CORE.prepare("SELECT COUNT(*) n FROM stores").first()).n;
+    if (!n && /^[a-z0-9][a-z0-9-]{1,40}$/.test(slug) && owner) {
+      const id = "st_" + slug.replace(/-/g, "_"), now = Date.now();
+      await env.CORE.batch([
+        env.CORE.prepare("INSERT INTO stores(id,slug,name,status,shard,plan,created_at) VALUES(?,?,?,'active','SHARD_0','trial',?)").bind(id, slug, name || slug, now),
+        env.CORE.prepare("INSERT INTO store_members(store_id,email,role,added_at) VALUES(?,?,'owner',?)").bind(id, owner.toLowerCase(), now),
+      ]);
+      await env.SHARD_0.prepare("INSERT OR IGNORE INTO store_config(store_id,cfg,catalog_version,updated_at) VALUES(?,'{}',1,?)").bind(id, now).run();
+    }
+  }
 }

@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS store_config (
   store_id        TEXT PRIMARY KEY,
   cfg             TEXT NOT NULL,             -- JSON: fee, freeOver, minOrder, slots, hours...
   catalog_version INTEGER NOT NULL DEFAULT 1,
+  stock_version   INTEGER NOT NULL DEFAULT 0,   -- bumped when stock moves (orders, cancels, adjustments)
   updated_at      INTEGER NOT NULL
 );
 
@@ -90,6 +91,7 @@ CREATE TABLE IF NOT EXISTS orders (
   UNIQUE (store_id, idem_key)
 );
 CREATE INDEX IF NOT EXISTS idx_orders_store_time ON orders(store_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_updated ON orders(store_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(store_id, phone, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_store_status ON orders(store_id, status, created_at DESC);
 

@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="دكانتنا"><meta name="mobile-web-app-capable" content="yes">
 <meta property="og:title" content="دكانتنا"><meta property="og:description" content="أغراض بيتك لباب بيتك 🚚 — اطلب بدقيقة وادفع عند الاستلام"><meta property="og:image" content="icons/icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&family=Reem+Kufi:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1797781953">
+<link rel="stylesheet" href="style.css?v=1797783593">
 </head><body>
 <div id="splash" class="splash"><div class="spl">🧺</div><b>دكانتنا</b><i></i></div>
 
@@ -47,6 +47,7 @@
 <div id="err"></div>
 <button type="button" class="send" id="send">✅ أرسل الطلب</button>
 <p class="sendnote">الطلب بينحفظ عند الدكانة، وبتنفتحلك كمان رسالة واتساب كنسخة.</p>
+<button type="button" class="copy" id="manualOrd" style="display:none">📝 سجّل كطلب يدوي (واتساب أو تلفون)</button>
 <button type="button" class="copy" id="copy">📋 انسخ الطلب وأرسله (إذا ما بدك واتساب)</button>
 </div></div>
 <div id="amtSheet" role="dialog" aria-modal="true" class=""><div class="box">
@@ -62,6 +63,7 @@
 <button class="close" id="ax" aria-label="إغلاق">×</button><h2>إدارة الأغراض</h2><p class="u" style="margin:-4px 0 6px">عدّل الاسم والقسم والوحدة والسعر لأي غرض، احذفه، أو أضف غرض جديد.</p>
 <details class="ostbox cfgbox" id="cfgBox"><summary>⚙️ إعدادات الدكانة (توصيل، ساعات، كوبونات)</summary><div id="cfgForm" class="cfgf"></div></details>
 <details class="ostbox" id="ostBox" open><summary>📥 الطلبات <em id="ordNew"></em></summary><div class="ofil" id="ordFil"></div><div id="ordList" class="ordlist"><p class="u">عم نحمّل الطلبات…</p></div></details>
+<details class="ostbox" id="bkBox"><summary>🗄️ النسخ الاحتياطي</summary><div class="ostf"><p class="u">بينزّل ملف فيه كل بيانات الدكانة: المنتجات، الصور، الإعدادات والطلبات. احفظه بمكان آمن، لأنه فيه أسماء وأرقام الزبائن.</p><div class="otpl"><button type="button" id="bkGo">💾 نزّل نسخة احتياطية كاملة</button><button type="button" id="bkCheck">🔎 افحص ملف نسخة</button><button type="button" id="bkImport" style="display:none">⬆️ استورد نسخة (للدكانة الجديدة)</button></div><input type="file" id="bkFile" accept="application/json,.json" hidden><input type="file" id="bkImpFile" accept="application/json,.json" hidden><div id="bkMsg" class="u"></div></div></details>
 <details class="ostbox" id="bcBox"><summary>📣 رسالة عروض للزبائن</summary><div class="ostf">
 <select id="bcT"><option value="today">🔥 عروض اليوم</option><option value="week">📅 عروض الأسبوع</option><option value="coupon">🎟️ كوبون</option><option value="free">🚚 توصيل مجاني</option><option value="new">🆕 منتجات جديدة</option><option value="custom">✍️ رسالة حرّة</option></select>
 <textarea id="bcTxt" rows="7"></textarea><div class="otpl"><button type="button" id="bcCopy">📋 انسخ</button><button type="button" id="bcWa">💬 افتح بواتساب</button></div>
@@ -79,7 +81,7 @@
 <button class="sv" id="asave">💾 احفظ كل التعديلات مرة وحدة</button></div></div>
 
 
-<script src="config.js?v=1797781953"></script>
-<script>window.APP_V="1797781953"</script>
-<script type="module" src="boot.js?v=1797781953"></script>
+<script src="config.js?v=1797783593"></script>
+<script>window.APP_V="1797783593"</script>
+<script type="module" src="boot.js?v=1797783593"></script>
 </body></html>

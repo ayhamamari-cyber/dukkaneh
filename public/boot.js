@@ -27,6 +27,11 @@ async function initFirebase(){
    await setDoc(doc(db,"catalog","main"),clean({items:out,t:Date.now()}));LSput("dk_catalog",out);return out},
   async createOrder(o){await setDoc(doc(db,"orders",o.id),clean(o))},
   async getOrder(id){const s=await getDoc(doc(db,"orders",id));return s.exists()?s.data():null},
+  async backupAll(){const {getDocs}=F;const c=await getDoc(doc(db,"catalog","main")),g=await getDoc(doc(db,"config","main"));
+   const im=await getDocs(collection(db,"images")),od=await getDocs(collection(db,"orders"));const images={};im.forEach(d=>{images[d.id]=d.data().d});
+   const orders=[];od.forEach(d=>orders.push({...d.data(),id:d.id}));orders.sort((a,b)=>(a.ts||0)-(b.ts||0));
+   const catalog=c.exists()?c.data():{items:[]},config=g.exists()?g.data():{cfg:{}};
+   return {format:"dukkaneh-firestore-backup",version:1,project:cfg.projectId,exportedAt:Date.now(),catalog,config,images,orders,counts:{products:(catalog.items||[]).length,images:Object.keys(images).length,orders:orders.length}}},
   watchOrder(id,cb){return onSnapshot(doc(db,"orders",id),s=>{if(s.exists())cb(s.data())},()=>{})},
   watchAllOrders(cb,err){return onSnapshot(query(collection(db,"orders"),orderBy("ts","desc"),limit(80)),s=>cb(s.docs.map(d=>({...d.data(),id:d.id}))),e=>err&&err(e))},
   async setStatus(id,v){await updateDoc(doc(db,"orders",id),clean({...v,t:Date.now()}))},
@@ -34,6 +39,53 @@ async function initFirebase(){
   onAuth(cb){U.onAuthStateChanged(auth,cb)},
   async signInGoogle(){const pr=new U.GoogleAuthProvider();try{return await U.signInWithPopup(auth,pr)}catch(e){if(/popup/.test(e.code||""))return U.signInWithRedirect(auth,pr);throw e}},
   signOut(){return U.signOut(auth)}
+ };
+}
+// ===== وضع الخادم الجديد (Cloudflare API). بيشتغل بس إذا config.js حط window.DK_API =====
+// بهالوضع الموقع ما بيحكي مع Firestore أبدًا: كل قراءة وكتابة بتمر عبر الخادم اللي بيتحقق من كل اشي.
+const LEGACY_TO_STATUS={0:"accepted",1:"preparing",2:"ready",3:"out",4:"out",5:"completed","-1":"cancelled"};
+class ApiErr extends Error{constructor(status,body){super((body&&body.message)||("HTTP "+status));this.status=status;this.code=(body&&body.error)||"http_"+status;this.details=(body&&body.details)||null}}
+async function initApi(){
+ const A=window.DK_API,base=(A.base||"/api")+"/s/"+encodeURIComponent(A.store);
+ let auth=null,U=null,user=null,catVer=null,catalogP=null;const status={};
+ if(window.__AUTHMOCK){auth=window.__AUTHMOCK}
+ else if(cfg.apiKey){const [Am,Um]=await timeout(Promise.all([import(G+"firebase-app.js"),import(G+"firebase-auth.js")]),8000);const app=Am.initializeApp(cfg);U=Um;auth=Um.getAuth(app)}
+ const tok=async()=>{if(window.__AUTHMOCK)return window.__AUTHMOCK.token();const u=auth&&auth.currentUser;if(!u)throw new ApiErr(401,{error:"login_required",message:"لازم تسجّل دخول"});return u.getIdToken()};
+ async function call(method,path,body,{admin=false,retries=0}={}){
+  const h={};if(body!==undefined)h["content-type"]="application/json";if(admin)h.authorization="Bearer "+await tok();
+  let r;try{r=await fetch(base+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store"})}catch(e){throw Object.assign(new ApiErr(0,{error:"network",message:"ما في اتصال بالخادم"}),{offline:true})}
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok)throw new ApiErr(r.status,j);return j}
+ const getCatalog=()=>catalogP||(catalogP=call("GET","/catalog"));
+ const toApp=o=>({...o,st:o.st,ts:o.ts,t:o.t});
+ const polls=[];
+ function poll(fn,ms){let stop=false,timer=null;const run=async()=>{if(stop)return;try{await fn()}catch(e){}if(!stop)timer=setTimeout(run,document.hidden?ms*3:ms)};run();const vis=()=>{if(!document.hidden&&!stop){clearTimeout(timer);run()}};document.addEventListener("visibilitychange",vis);const h=()=>{stop=true;clearTimeout(timer);document.removeEventListener("visibilitychange",vis)};polls.push(h);return h}
+ return {
+  live:true,api:true,
+  async loadCatalog(){return (await getCatalog()).items},
+  async loadConfig(){return (await getCatalog()).cfg||{}},
+  async adminCatalog(){const j=await call("GET","/admin/catalog",undefined,{admin:true});catVer=j.catalogVersion;return j},
+  async saveCatalog(list){if(catVer===null)await this.adminCatalog();const j=await call("PUT","/admin/catalog",{baseVersion:catVer,items:list},{admin:true});catVer=j.catalogVersion;const fresh=await this.adminCatalog();return fresh.items},
+  async saveConfig(c){await call("PUT","/admin/config",{cfg:c},{admin:true})},
+  async loadImage(){return ""},
+  async quote(body){return call("POST","/quote",body)},
+  async createOrder(o,x){const j=await call("POST","/orders",{...x,idem:o.id,name:o.name,phone:o.phone,addr:o.addr,notes:o.notes});return j.order},
+  async getOrder(){return null},
+  watchOrder(id,cb){return poll(async()=>{const j=await call("GET","/orders/"+encodeURIComponent(id));cb(j.order)},20000)},
+  watchAllOrders(cb,err){let first=true,since=0;const all=new Map();
+   // first call loads the latest 150 orders; later calls only fetch orders changed since the last answer
+   return poll(async()=>{try{const j=await call("GET","/admin/orders?limit=150"+(since?"&since="+since:""),undefined,{admin:true});since=j.now-2000;
+    j.orders.forEach(o=>{status[o.id]=o.status;all.set(o.id,toApp(o))});if(first||j.orders.length)cb([...all.values()].sort((a,b)=>b.ts-a.ts));first=false}catch(e){if(first&&err)err(e);throw e}},10000)},
+  async setStatus(id,v){const cur=status[id];let to=v.st===undefined?undefined:LEGACY_TO_STATUS[String(v.st)];if(to===cur||(cur==="out"&&String(v.st)==="4"))to=undefined;if(String(v.st)==="4"&&!v.note)v.note="📍 السائق وصل";const j=await call("POST","/admin/orders/"+encodeURIComponent(id)+"/status",{from:cur,to,note:v.note||"",eta:v.eta||""},{admin:true});status[id]=j.order.status;return j.order},
+  async requestCancel(id){await call("POST","/orders/"+encodeURIComponent(id)+"/cancel")},
+  async exportStore(){return call("GET","/admin/export",undefined,{admin:true})},
+  async me(){return call("GET","/me",undefined,{admin:true})},
+  async manualOrder(body){const j=await call("POST","/admin/manual-orders",body,{admin:true});return j.order},
+  async reloadCatalog(){catalogP=null;return (await getCatalog()).items},
+  async importStore(kind,data){return call("POST","/admin/import",{kind,data},{admin:true})},
+  onAuth(cb){if(window.__AUTHMOCK)return window.__AUTHMOCK.onAuth(cb);U.onAuthStateChanged(auth,cb)},
+  async signInGoogle(){if(window.__AUTHMOCK)return window.__AUTHMOCK.signIn();const pr=new U.GoogleAuthProvider();try{return await U.signInWithPopup(auth,pr)}catch(e){if(/popup/.test(e.code||""))return U.signInWithRedirect(auth,pr);throw e}},
+  signOut(){polls.forEach(h=>h());if(window.__AUTHMOCK)return;return U.signOut(auth)}
  };
 }
 const offline={live:false,onAuth(cb){cb(null)},watchOrder(){},watchAllOrders(){},async createOrder(){},async requestCancel(){},async setStatus(){throw new Error("قاعدة البيانات مش موصولة")},async saveCatalog(){throw new Error("قاعدة البيانات مش موصولة لسا")},async saveConfig(){throw new Error("قاعدة البيانات مش موصولة لسا")},signInGoogle:async()=>{throw new Error("قاعدة البيانات مش موصولة لسا")},signOut(){}};
@@ -45,7 +97,7 @@ async function resolveImgs(items){
  return items}
 
 (async()=>{
- try{FB=await initFirebase()}catch(e){console.warn("firebase",e);FB=null}
+ try{FB=window.DK_API?await initApi():await initFirebase()}catch(e){console.warn("backend",e);FB=null}
  window.FB=FB||offline;
  let items=null,conf=null,src="";
  if(FB&&FB.live){
@@ -57,7 +109,7 @@ async function resolveImgs(items){
  if(!conf){try{conf=await (await fetch("settings.json",{cache:"no-cache"})).json()}catch(e){conf={}}}
  window.__CFG=conf||{};
  // منتجات جديدة جهّزها Claude (public/import.json): قبل أول حفظ بتنضاف لحالها، وبعدها صاحب الدكانة بيضيفها بكبسة
- let imp=[];try{imp=await (await fetch("import.json",{cache:"no-cache"})).json()}catch(e){imp=[]}
+ let imp=[];if(!(FB&&FB.api)){try{imp=await (await fetch("import.json",{cache:"no-cache"})).json()}catch(e){imp=[]}}
  if(!Array.isArray(imp))imp=[];
  if(src!=="db"){const have=new Set(items.map(p=>p.id));imp.forEach(p=>{if(p&&p.id&&!have.has(p.id))items.push(p)});imp=[]}
  window.__IMPORT=imp;

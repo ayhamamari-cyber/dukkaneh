@@ -55,7 +55,7 @@ export async function fromWire(o, db, store, idx) {
   if (!o || typeof o !== "object") throw bad("invalid_product", "منتج غير صالح", { index: idx });
   const id = typeof o.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(o.id) ? o.id : null;
   if (!id) throw bad("invalid_product", "رقم المنتج غير صالح", { index: idx });
-  const f = (v, name, max) => str(v, name, 1, max);
+  const f = (v, name, max) => { const x = str(v, name, 1, max); if (/[<>]/.test(x)) throw bad("invalid_chars", `الحقل ${name} فيه رموز مش مسموحة (< >)`, { id: o.id }); return x; };
   const row = {
     id, name: f(o.n, "الاسم", 200), category: f(o.c || "عام", "القسم", 60), unit: f(o.u || "وحدة", "الوحدة", 30),
     price: toAgorot(o.p ?? 0, "السعر", { max: 10_000_000 }),

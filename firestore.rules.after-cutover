@@ -1,0 +1,23 @@
+rules_version = '2';
+// قواعد Firestore بعد الانتقال للخادم الجديد (خطوة 9 بـ docs/MIGRATION.md).
+// Firestore بيصير أرشيف للقراءة بس: ما حدا بيقدر يكتب أو يحذف، حتى من نسخ قديمة من الموقع
+// لسا محفوظة على تلفونات الزبائن. صاحب الدكانة بيقدر يقرأ كل اشي (للنسخ الاحتياطي والمقارنة).
+// غير مختبرة بمحاكي (محجوب ببيئة العمل) — التحقق اليدوي بالخطوات تحت.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.email == 'ayhamamari@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    match /{document=**} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+  }
+}
+// تحقق يدوي بعد اللصق:
+// 1) افتح الموقع القديم من نافذة خاصة واطلب: لازم يفشل الحفظ (والموقع الجديد ما بيتأثر لأنه ما بيحكي مع Firestore).
+// 2) legacy-backup.html ← ادخل ← «نزّل نسخة»: لازم تشتغل (قراءة المالك).
+// 3) بدون دخول، أي قراءة لـ catalog/main لازم تنرفض.
+// للرجوع: الصق firestore.rules (القديم) مكانها.

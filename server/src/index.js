@@ -3,7 +3,7 @@ import { ApiError, bad, json, errorResponse, readJson, str } from "./util.js";
 import { requireRole, requirePlatformAdmin, requireUser } from "./auth.js";
 import { getStore, shardOf, requireOpen, ensureSchema, forgetStore } from "./tenant.js";
 import { loadProducts, toWire, loadConfig, couponsToWire } from "./catalog.js";
-import { createOrder, orderView, requestCancel, changeStatus, quoteCart, quoteView, STATUSES } from "./orders.js";
+import { createOrder, orderView, orderViews, requestCancel, changeStatus, quoteCart, quoteView, STATUSES } from "./orders.js";
 import { saveCatalog, saveConfig, adjustStock, exportStore, importD1Export, importFirestoreBackup, storeCounts } from "./admin.js";
 
 const KB = 1024;
@@ -14,10 +14,28 @@ async function rateLimit(env, key, limit, windowMs = 600_000) {
   const r = await env.CORE.prepare("INSERT INTO rate_limits(key,win,n) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET n = CASE WHEN rate_limits.win=excluded.win THEN rate_limits.n+1 ELSE 1 END, win=excluded.win RETURNING n").bind(key, win).first();
   if (r.n > limit) throw new ApiError(429, "rate_limited", "طلبات كثير بوقت قصير. استنى شوي وجرّب كمان مرة.");
 }
+// Cheap per-isolate limiter for read-type endpoints (no database write per request).
+// Approximate across Cloudflare's many isolates, which is fine for quotes and status polls;
+// order creation uses the database-backed limiter above, which is exact.
+const memBuckets = new Map();
+function memLimit(key, limit, windowMs = 600_000) {
+  const now = Date.now(), win = Math.floor(now / windowMs); const b = memBuckets.get(key);
+  if (!b || b.win !== win) { memBuckets.set(key, { win, n: 1 }); if (memBuckets.size > 50_000) memBuckets.clear(); return; }
+  if (++b.n > limit) throw new ApiError(429, "rate_limited", "طلبات كثير بوقت قصير. استنى شوي وجرّب كمان مرة.");
+}
 const ipOf = req => req.headers.get("cf-connecting-ip") || "local";
 const lim = (env, k, d) => +env["RL_" + k] || d;
 
+import { metered } from "./meter.js";
 export async function handle(request, env) {
+  if (env.METER !== "1") return handleInner(request, env);
+  const acc = { read: 0, written: 0, queries: 0 }; const env2 = { ...env };
+  for (const k of Object.keys(env)) if (k === "CORE" || /^SHARD_\d+$/.test(k)) env2[k] = metered(env[k], acc);
+  const t0 = Date.now(); const res = await handleInner(request, env2);
+  const out = new Response(res.body, res); out.headers.set("x-d1-rows", `${acc.read}/${acc.written}/${acc.queries}`); out.headers.set("x-ms", String(Date.now() - t0));
+  return out;
+}
+async function handleInner(request, env) {
   try {
     await ensureSchema(env);
     const url = new URL(request.url);
@@ -33,8 +51,8 @@ export async function handle(request, env) {
     // ---------- public ----------
     if (a === "catalog" && M === "GET") {
       const { cfg, catalogVersion } = await loadConfig(db, store.id);
-      const ver = await db.prepare("SELECT updated_at FROM store_config WHERE store_id=?").bind(store.id).first();
-      const key = `${store.id}:${catalogVersion}:${ver.updated_at}`;
+      const ver = await db.prepare("SELECT updated_at, stock_version FROM store_config WHERE store_id=?").bind(store.id).first();
+      const key = `${store.id}:${catalogVersion}:${ver.updated_at}:${ver.stock_version}`;
       const etag = `"${key}"`;
       if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: { etag } });
       let body = catalogCache.get(key);
@@ -55,7 +73,7 @@ export async function handle(request, env) {
       return new Response(new Uint8Array(r.data), { headers: { "content-type": r.mime, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
     }
     if (a === "quote" && M === "POST") {
-      await rateLimit(env, `q:${store.id}:${ipOf(request)}`, lim(env, "QUOTE", 300));
+      memLimit(`q:${store.id}:${ipOf(request)}`, lim(env, "QUOTE", 300));
       const q = await quoteCart(db, store, await readJson(request, 32 * KB));
       return json(quoteView(q));
     }
@@ -67,13 +85,13 @@ export async function handle(request, env) {
       return json({ order: await orderView(db, store, order), replay }, replay ? 200 : 201);
     }
     if (a === "orders" && b && !c && M === "GET") {
-      await rateLimit(env, `g:${store.id}:${ipOf(request)}`, lim(env, "TRACK", 600));
+      memLimit(`g:${store.id}:${ipOf(request)}`, lim(env, "TRACK", 600));
       const o = await db.prepare("SELECT * FROM orders WHERE store_id=? AND id=?").bind(store.id, b).first();
       if (!o) throw new ApiError(404, "order_not_found", "الطلب مش موجود");
       return json({ order: await orderView(db, store, o) });
     }
     if (a === "orders" && b && c === "cancel" && M === "POST") {
-      await rateLimit(env, `c:${store.id}:${ipOf(request)}`, 30);
+      memLimit(`c:${store.id}:${ipOf(request)}`, 30);
       await requestCancel(db, store, b);
       return json({ ok: true });
     }
@@ -109,9 +127,11 @@ async function admin(request, env, store, db, [x, y, z], M, url) {
     const filter = url.searchParams.get("filter") || "all";
     const limit = Math.min(300, Math.max(1, +url.searchParams.get("limit") || 100));
     const since = +url.searchParams.get("since") || 0;
-    const rows = (await db.prepare(`SELECT * FROM orders WHERE store_id=? ${filter === "open" ? "AND status NOT IN ('completed','cancelled')" : ""} AND updated_at>=? ORDER BY created_at DESC LIMIT ?`).bind(store.id, since, limit).all()).results;
-    const out = []; for (const o of rows) out.push(await orderView(db, store, o, { admin: true }));
-    return json({ orders: out, now: Date.now() });
+    const now = Date.now();
+    const rows = since
+      ? (await db.prepare("SELECT * FROM orders WHERE store_id=? AND updated_at>=? ORDER BY updated_at DESC LIMIT ?").bind(store.id, since, limit).all()).results
+      : (await db.prepare(`SELECT * FROM orders WHERE store_id=? ${filter === "open" ? "AND status NOT IN ('completed','cancelled')" : ""} ORDER BY created_at DESC LIMIT ?`).bind(store.id, limit).all()).results;
+    return json({ orders: await orderViews(db, store, rows, { admin: true }), now, incremental: !!since });
   }
   if (x === "orders" && y && z === "status" && M === "POST") {
     const u = await requireRole(request, env, store, "staff");
