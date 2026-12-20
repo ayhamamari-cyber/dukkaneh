@@ -26,6 +26,7 @@ async function initFirebase(){
    const size=new Blob([JSON.stringify(out)]).size;if(size>950000)throw new Error("الكتالوج كبير كتير ("+Math.round(size/1024)+"KB)");
    await setDoc(doc(db,"catalog","main"),clean({items:out,t:Date.now()}));LSput("dk_catalog",out);return out},
   async createOrder(o){await setDoc(doc(db,"orders",o.id),clean(o))},
+  async getOrder(id){const s=await getDoc(doc(db,"orders",id));return s.exists()?s.data():null},
   watchOrder(id,cb){return onSnapshot(doc(db,"orders",id),s=>{if(s.exists())cb(s.data())},()=>{})},
   watchAllOrders(cb,err){return onSnapshot(query(collection(db,"orders"),orderBy("ts","desc"),limit(80)),s=>cb(s.docs.map(d=>({...d.data(),id:d.id}))),e=>err&&err(e))},
   async setStatus(id,v){await updateDoc(doc(db,"orders",id),clean({...v,t:Date.now()}))},

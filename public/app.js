@@ -7,7 +7,7 @@ const CUR = "₪";
 const PRODUCTS = window.__DATA||[];PRODUCTS.forEach((p,k)=>{if(!p.id)p.id="p"+String(k+1).padStart(3,"0")});
 // =====================
 const $=id=>document.getElementById(id), cart={};
-const fmt=n=>n.toFixed(2).replace(/\.00$/,"").replace(/(\.\d)0$/,"$1")+" "+CUR;
+const fmt=n=>(isFinite(n=+n)?n:0).toFixed(2).replace(/\.00$/,"").replace(/(\.\d)0$/,"$1")+" "+CUR;
 const cats=["الكل",...new Set(PRODUCTS.map(p=>p.c))]; let cur="الكل",term="";
 
 const GROUPS=[
@@ -25,7 +25,7 @@ const GROUPS=[
 ];
 const OTHER={n:"أخرى",i:"🛒",c:[]};
 function groupOf(c){return (GROUPS.find(g=>g.c.includes(c))||OTHER).n}
-function groupsPresent(){const out=[];for(const g of [...GROUPS,OTHER]){const cs=[...new Set(PRODUCTS.filter(p=>groupOf(p.c)===g.n).map(p=>p.c))];if(cs.length)out.push({...g,cs,count:PRODUCTS.filter(p=>groupOf(p.c)===g.n).length})}return out}
+function groupsPresent(){const V=PRODUCTS.filter(p=>vis(p));const out=[];for(const g of [...GROUPS,OTHER]){const cs=[...new Set(V.filter(p=>groupOf(p.c)===g.n).map(p=>p.c))];if(cs.length)out.push({...g,cs,count:V.filter(p=>groupOf(p.c)===g.n).length})}return out}
 let sub="",sortBy="",fAvail=false,fSale=false;
 function curCat(){if(sub)return sub;if(cur.startsWith("G:")){const g=groupsPresent().find(x=>x.n===cur.slice(2));if(g)return g.cs[0]}return cats[1]||"عام"}
 function openGroup(n){cur="G:"+n;sub="";term="";const q=$("q");if(q)q.value="";const cp=$("catPage");if(cp)cp.style.display="none";drawCats();drawGrid();const f=$("fbar")||$("grid");f.scrollIntoView({behavior:"smooth",block:"start"})}
@@ -36,7 +36,14 @@ function updFavTop(){const c=$("favCnt");if(c){c.textContent=favs.size;c.style.d
 window.openGroup=openGroup;
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function norm(s){return String(s||"").toLowerCase().replace(/[\u064B-\u0652\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/ؤ/g,"و").replace(/ئ/g,"ي").replace(/[\u0591-\u05C7]/g,"")}
-function matchQ(p,q){const toks=norm(q).split(/\s+/).filter(Boolean);if(!toks.length)return true;const hay=norm(p.n+" "+p.c+" "+groupOf(p.c));return toks.every(t=>hay.includes(t))}
+const SYN=[["طماطم","بندوره","عجبنيه"],["بطاطس","بطاطا"],["مياه","ماء","ماي","مي عدن"],["باذنجان","بتنجان"],["كوسه","كوسا"],["قرنبيط","زهره"],["ملفوف","كرنب"],["نعناع","نعنع"],["بردقان","برتقال"],["خوخ","دراق"],["كمثرى","اجاص","انجاص"],["زبادي","لبن","يوغورت"],["جبن","جبنه"],["شبس","شيبس","تشيبس"],["شوكولاته","شكولاته","شوكلاته","شوكولا"],["بسكويت","بسكوت"],["ارز","رز"],["مكرونه","معكرونه","باستا","سباغيتي"],["محارم","مناديل"],["ايس كريم","آيس كريم","بوظه","جيلاتي","مثلجات"],["جوس","عصير"],["كولا","كوكا"],["نسكافيه","قهوه"],["عيش","خبز"],["صابون","منظف","جلي"],["طحين","دقيق"]].map(g=>g.map(norm));
+function synOf(t){const out=[t];SYN.forEach(g=>{if(g.includes(t))g.forEach(x=>{if(!out.includes(x))out.push(x)})});return out}
+function hayOf(p){return norm(p.n+" "+p.c+" "+groupOf(p.c)+" "+(p.br||""))}
+function prepQ(q){q=norm(q);SYN.forEach(g=>g.forEach(x=>{if(x.includes(" ")&&q.includes(x))q=q.replace(x,g.find(y=>!y.includes(" "))||x)}));return q}
+function matchQ(p,q){const toks=prepQ(q).split(/\s+/).filter(Boolean);if(!toks.length)return true;const hay=hayOf(p);return toks.every(t=>synOf(t).some(a=>hay.includes(a)))}
+function ed1(a,b){if(a===b)return true;const la=a.length,lb=b.length;if(Math.abs(la-lb)>1)return false;let i=0,j=0,d=0;while(i<la&&j<lb){if(a[i]===b[j]){i++;j++;continue}if(++d>1)return false;if(la>lb)i++;else if(lb>la)j++;else{i++;j++}}return d+(la-i)+(lb-j)<=1}
+function fuzzyQ(p,q){const toks=prepQ(q).split(/\s+/).filter(t=>t.length>=3);if(!toks.length)return false;const words=hayOf(p).split(/[\s()\-–,.]+/).filter(Boolean);return toks.every(t=>words.some(w=>w.length>=3&&(ed1(t,w)||(w.length>t.length&&ed1(t,w.slice(0,t.length))))))}
+function vis(p){return p.p>0||(typeof isOwner!=="undefined"&&isOwner)||CFG.showUnpriced===true}
 try{const s=JSON.parse(localStorage.getItem("dk_cart")||"{}");for(const [n,v] of Object.entries(s)){const i=PRODUCTS.findIndex(p=>p.n===n);if(i>=0&&PRODUCTS[i].p>0&&!PRODUCTS[i].oos)cart[i]=v}}catch(e){}
 let favs=new Set();try{favs=new Set(JSON.parse(localStorage.getItem("dk_favs")||"[]"))}catch(e){}
 function toggleFav(i){const n=PRODUCTS[i]&&PRODUCTS[i].n;if(!n)return;favs.has(n)?favs.delete(n):favs.add(n);try{localStorage.setItem("dk_favs",JSON.stringify([...favs]))}catch(e){}drawCats();drawGrid();updFavTop()}
@@ -129,7 +136,7 @@ const INFO=[
  ["❌ سياسة الإلغاء",()=>"بتقدر تلغي الطلب من «طلباتي» خلال أول 15 دقيقة وقبل ما يبلش التجهيز. بعد ما يبلش التجهيز أو يطلع للتوصيل، احكي معنا على واتساب ومنشوف شو منقدر نعمل. الإلغاء بيتأكد لما نرد عليك."],
  ["🔄 الاستبدال والاسترجاع",()=>"إذا وصلك منتج ناقص أو غلط أو تالف، بلّغنا بنفس اليوم من «طلباتي ← الإبلاغ عن مشكلة» أو على واتساب، مع رقم الطلب وصورة للمنتج، ومنعوضك باستبدال أو إرجاع المبلغ. الخضار والفواكه والمنتجات المبرّدة والمجمّدة ما بتنرجع إلا إذا كان فيها عيب. إذا منتج خلص وقت التجهيز، منعمل حسب اختيارك بالسلة (بديل مشابه، نتصل فيك، أو نحذفه) وما بتدفع حقه إذا انحذف."],
  ["💳 طرق الدفع",()=>"الدفع عند الاستلام: نقدًا، أو ببطاقة ائتمان للموصّل أو بالدكانة. المبلغ النهائي ممكن يتغير شوي بالمنتجات اللي بالوزن أو إذا انستبدل أو انحذف منتج، ومنحكيلك قبل. الدفع الإلكتروني بالموقع قريبًا."],
- ["🔒 سياسة الخصوصية",()=>"ما في حساب ولا كلمة سر. اسمك ورقمك وعناوينك وطلباتك ومفضلتك بينحفظوا على تلفونك انت بس. لما تبعت طلب، تفاصيله بتوصل للدكانة برسالة واتساب، ومنستعملها بس عشان نجهز طلبك ونوصله ونتواصل معك بخصوصه. رسائل العروض بتوصلك بس إذا وافقت عليها، وبتقدر توقفها بأي وقت. ما منبيع ولا منشارك معلوماتك مع حدا. بتقدر تمسح كل بياناتك من «حسابي ← تسجيل الخروج»."],
+ ["🔒 سياسة الخصوصية",()=>"ما في حساب ولا كلمة سر. اسمك ورقمك وعناوينك المحفوظة ومفضلتك وسلتك بينحفظوا على تلفونك. لما تبعت طلب، تفاصيله (الاسم، الهاتف، العنوان، المنتجات والمبلغ والملاحظات) بتنحفظ بقاعدة بيانات الدكانة (Google Firebase، اتصال مشفّر)، وبتوصل كمان برسالة واتساب. منستعملها بس عشان نجهز طلبك ونوصله ونتواصل معك بخصوصه. بس صاحب الدكانة بيقدر يشوف قائمة الطلبات، وإنت بتتابع طلبك من «طلباتي» برابط خاص فيك. رسائل العروض بتوصلك بس إذا وافقت عليها، وبتقدر توقفها بأي وقت. ما منبيع ولا منشارك معلوماتك مع حدا. بتمسح بياناتك من هالتلفون من «حسابي ← تسجيل الخروج»، ولحذف طلباتك من قاعدة بيانات الدكانة ابعتلنا على واتساب."],
  ["📄 الشروط والأحكام",()=>"الأسعار والتوفر ممكن يتغيروا بدون إشعار مسبق، والصور للتوضيح. الطلب بيتأكد لما الدكانة ترد عليك على واتساب. الأوزان التقريبية (الشراء بمبلغ محدد) ممكن تختلف شوي. العروض والكوبونات لفترة محدودة وما بتنجمع مع بعض إلا إذا انذكر غير هيك. باستعمالك للموقع إنت موافق على هالشروط."]
 ];
 function askYes(msg,yes,no){return new Promise(res=>{const w=document.createElement("div");w.className="askw";w.innerHTML=`<div class="askb"><p></p><div><button type="button" class="ay">${yes||"أيوا"}</button><button type="button" class="an2">${no||"لا"}</button></div></div>`;w.querySelector("p").textContent=msg;document.body.appendChild(w);const done=v=>{w.remove();res(v)};w.querySelector(".ay").onclick=()=>done(true);w.querySelector(".an2").onclick=()=>done(false);w.onclick=e=>{if(e.target===w)done(false)}})}
@@ -138,11 +145,13 @@ function LSset(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 let curNo=null;
 function orderNo(){if(!curNo){const t=new Date();curNo="DK-"+String(t.getMonth()+1).padStart(2,"0")+String(t.getDate()).padStart(2,"0")+"-"+Math.floor(1000+Math.random()*9000)}return curNo}
 function waLink(text){return "https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(text)}
-function recordOrder(){const b=build();const S=cartSums();const items={};for(const [i,v] of Object.entries(cart))items[PRODUCTS[i].n]=v;
+function newOrderId(no){const a=new Uint8Array(12);crypto.getRandomValues(a);return no+"-"+[...a].map(x=>(x%36).toString(36)).join("")}
+function prepareOrder(){const b=build();const S=cartSums();const items={};for(const [i,v] of Object.entries(cart))items[PRODUCTS[i].n]=v;
  const o={no:orderNo(),ts:Date.now(),items,total:S.grand,delUnknown:S.del===null&&shipMode!=="p",ship:shipLabel(),addr:shipMode==="p"?"":$("addr").value.trim(),pay:payLabel(),eta:etaTxt(),lines:Object.entries(cart).map(([i,v])=>({n:PRODUCTS[i].n,q:v,c:+lineFor(i,v).cost.toFixed(2)})),sums:S,coupon,notes:$("notes")?$("notes").value.trim():"",name:$("name").value.trim(),phone:$("phone").value.trim(),msg:b.msg};
- o.id=o.no+"-"+Math.random().toString(36).slice(2,8)+Math.random().toString(36).slice(2,8);o.st=0;o.mk=!!($("mktChk")&&$("mktChk").checked);
+ o.id=newOrderId(o.no);o.st=0;o.mk=!!($("mktChk")&&$("mktChk").checked);return o}
+function commitLocal(o){
  const L=LS("dk_orders",[]);L.unshift(o);LSset("dk_orders",L.slice(0,30));
- FB.createOrder(o).then(()=>watchMine()).catch(e=>console.warn("order",e));
+ try{watchMine()}catch(e){}
  LSset("dk_prof",{name:o.name,phone:o.phone});if($("mktChk")){const ns=LS("dk_ns",{});const mk=$("mktChk").checked;if(!!ns.mkt!==mk){ns.mkt=mk;ns.log=(ns.log||[]).concat([{v:mk,t:Date.now(),via:"طلب #"+o.no}]).slice(-20);LSset("dk_ns",ns);LSset("dk_mkt",mk)}}
  if(o.addr){const A=LS("dk_addrs",[]);if(!A.includes(o.addr)){A.unshift(o.addr);LSset("dk_addrs",A.slice(0,6))}}
  curNo=null;return o}
@@ -167,10 +176,10 @@ function timeline(o){const s=stOf(o),S=OST[o.no]||{};const L=isPick(o)?ST_P:ST_D
 function itemsHtml(o){const L=o.lines||Object.entries(o.items||{}).map(([n,q])=>({n,q}));
  return `<div class="rlist">${L.map(l=>`<div class="rl"><span>${esc(l.n.split(" (")[0])} <em>${esc(qTxt(l.q))}</em></span>${l.c!==undefined?`<b>${fmt(l.c)}</b>`:""}</div>`).join("")}</div>`}
 function canCancel(o){return !o.cancel&&stOf(o)===0&&Date.now()-o.ts<15*60e3}
-function showConfirm(o){pg(`<div class="okbig">✅</div><h3 class="pgt c">تم إرسال طلبك بنجاح!</h3><p class="pgs c">رح توصلك رسالة تأكيد من الدكانة على واتساب. إذا ما انبعتت الرسالة، دوس "ابعت مرة ثانية".</p>
+function showConfirm(o,waOpened,waOnly){pg((waOnly?`<div class="okbig">💬</div><h3 class="pgt c">انفتحتلك رسالة الطلب على واتساب</h3><p class="pgs c">ما قدرنا نوصل لقاعدة بيانات الدكانة هلأ، فالطلب <b>بيوصل بس إذا بعتت رسالة الواتساب</b>. رقم الطلب <bdi dir="ltr">#${o.no}</bdi>.</p>`:`<div class="okbig">✅</div><h3 class="pgt c">وصل طلبك للدكانة!</h3><p class="pgs c">الطلب انحفظ عندنا برقم <bdi dir="ltr">#${o.no}</bdi> وبتقدر تتابعه من «طلباتي». ${waOpened?"انفتحتلك كمان رسالة واتساب، ابعتها كنسخة للدكانة.":"إذا بدك، ابعت نسخة للدكانة على واتساب من الزر تحت."}</p>`)+`
  <div class="kv"><div><span>رقم الطلب</span><b><bdi dir="ltr">#${o.no}</bdi></b></div><div><span>المجموع</span><b>${fmt(o.total)}${o.delUnknown?" + توصيل":""}</b></div><div><span>الاستلام</span><b>${esc(o.ship)}</b></div>${o.addr?`<div><span>العنوان</span><b>${esc(o.addr)}</b></div>`:""}<div><span>الدفع</span><b>${esc(o.pay)}</b></div>${o.eta?`<div><span>الموعد المتوقع</span><b>${esc(o.eta).replace(/(\d\d:\d\d–\d\d:\d\d)/,'<bdi dir="ltr">$1</bdi>')}</b></div>`:""}</div>
  <div class="shead">🧺 المنتجات</div>${itemsHtml(o)}
- <div class="pgbtns"><button type="button" class="pbtn g" data-go="order" data-k="0">📍 تتبع الطلب</button><a class="pbtn" href="${waLink("مرحبا، بخصوص طلبي رقم #"+o.no)}" target="_blank" rel="noopener">💬 تواصل مع الدكانة</a><a class="pbtn" href="${waLink(o.msg)}" target="_blank" rel="noopener">🔁 ابعت الطلب مرة ثانية</a><button type="button" class="pbtn" data-go="close">🏠 رجوع للمتجر</button></div>`)}
+ <div class="pgbtns"><button type="button" class="pbtn g" data-go="order" data-k="0">📍 تتبع الطلب</button><a class="pbtn" href="${waLink("مرحبا، بخصوص طلبي رقم #"+o.no)}" target="_blank" rel="noopener">💬 تواصل مع الدكانة</a><a class="pbtn" href="${waLink(o.msg)}" target="_blank" rel="noopener">💬 ابعت نسخة على واتساب</a><button type="button" class="pbtn" data-go="close">🏠 رجوع للمتجر</button></div>`)}
 let curOrderK=-1;function pageOrder(k){setTimeout(()=>{curOrderK=k},0);const o=LS("dk_orders",[])[k];if(!o)return pageOrders();const s=stOf(o);
  pg(`<button type="button" class="pback" data-go="orders">→ طلباتي</button><h3 class="pgt">طلب <bdi dir="ltr">#${o.no}</bdi></h3><p class="pgs">${tsTxt(o.ts)} • <b class="stb${s<0?" bad":s>=5?" ok":""}">${stTxt(o)}</b></p>
  ${timeline(o)}
@@ -269,13 +278,13 @@ function pageOrders(){const L=LS("dk_orders",[]);
  <div class="oitems">${Object.entries(o.items).map(([n,v])=>esc(n.split(" (")[0])+(typeof v==="string"?" "+v:" ×"+v)).join("، ")}</div>${timeline(o)}
  <div class="pgbtns"><button type="button" class="pbtn g" data-re="${k}">🔁 اطلب نفس الطلب مرة ثانية</button><a class="pbtn" href="${waLink("مرحبا، بدي أسأل عن طلبي رقم #"+o.no)}" target="_blank" rel="noopener">💬 اسأل عن الطلب</a></div></div>`).join(""):`<div class="cempty"><div>📦</div><b>لسا ما في طلبات</b><span>أول طلب بتبعته بيطلع هون، وبتقدر تعيده بكبسة.</span></div>`))}
 function pageAccount(){const P=LS("dk_prof",{}),A=LS("dk_addrs",[]),n=LS("dk_orders",[]).length;
- pg(`<h3 class="pgt">👤 حسابي</h3><p class="pgs">🙋 بتطلب كضيف — ما في داعي تفتح حساب. اسمك وعناوينك وطلباتك محفوظين على هالتلفون بس.</p>
+ pg(`<h3 class="pgt">👤 حسابي</h3><p class="pgs">🙋 بتطلب كضيف — ما في داعي تفتح حساب. اسمك وعناوينك محفوظين على هالتلفون، وطلباتك بتنحفظ كمان عند الدكانة عشان نجهزها ونتابعها معك.</p>
  <div class="pcard"><label>الاسم<input id="pfName" value="${esc(P.name||"")}" placeholder="اسمك" autocomplete="name"></label><label>رقم الهاتف<input id="pfPhone" value="${esc(P.phone||"")}" placeholder="05X-XXXXXXX" inputmode="tel" autocomplete="tel"></label><button type="button" class="pbtn g" data-go="saveprof">💾 احفظ البيانات</button><span id="pfOk" class="pok"></span></div>
  <div class="pcard"><b class="pch">📍 العناوين المحفوظة</b>${A.length?A.map((a,k)=>`<div class="arow2"><span>${esc(a)}</span><button type="button" data-da="${k}" aria-label="احذف">🗑</button></div>`).join(""):`<span class="u">لسا ما في عناوين.</span>`}<div class="aadd"><input id="newAddr" placeholder="ضيف عنوان جديد (المنطقة، الشارع، البناية)"><button type="button" class="pbtn g" data-go="addaddr">+</button></div></div>
  <div class="plinks"><button type="button" data-go="nset">⚙️ إعدادات الإشعارات والرسائل</button><button type="button" data-go="notes">🔔 الإشعارات <em>${LS("dk_notes",[]).filter(x=>x.u).length||""}</em></button><button type="button" data-go="orders">📦 طلباتي <em>${n}</em></button><button type="button" data-go="past">🔁 مشترياتي السابقة</button><button type="button" data-go="offers">🎁 العروض والكوبونات</button><button type="button" data-go="favs">❤️ المفضلة <em>${favs.size}</em></button><button type="button" data-go="contact">☎️ تواصل معنا</button><button type="button" data-go="info">ℹ️ معلومات وسياسات</button><button type="button" data-go="install">📲 ثبّت التطبيق على تلفونك</button><button type="button" data-go="ownerlogin">🔑 دخول صاحب الدكانة</button><button type="button" class="danger" data-go="wipe">🚪 تسجيل الخروج ومسح بياناتي من هالتلفون</button></div>`)}
 const FAQ=[
- ["كيف بطلب؟","اختار الأغراض وضيفها للسلة، عبّي اسمك ورقمك وعنوانك، ودوس «ابعت الطلب على واتساب». الطلب بيوصلنا جاهز ومنأكدلك."],
- ["لازم أفتح حساب؟","لا. بتطلب كضيف. اسمك وعناوينك بينحفظوا على تلفونك بس عشان المرة الجاية تكون أسرع."],
+ ["كيف بطلب؟","اختار الأغراض وضيفها للسلة، عبّي اسمك ورقمك وعنوانك، ودوس «أرسل الطلب». الطلب بينحفظ عندنا وبتطلعلك صفحة تأكيد فيها رقم الطلب، وبتنفتح كمان رسالة واتساب جاهزة كنسخة للدكانة."],
+ ["لازم أفتح حساب؟","لا. بتطلب كضيف. اسمك وعناوينك بينحفظوا على تلفونك عشان المرة الجاية تكون أسرع، وتفاصيل الطلب بتنحفظ عند الدكانة عشان نجهزه."],
  ["قديش التوصيل ولوين بتوصلوا؟",()=>DELIVERY_FEE===null?"سعر التوصيل بيتحدد حسب المنطقة، ومنحكيلك إياه على واتساب قبل ما نطلع.":"التوصيل "+(DELIVERY_FEE?fmt(DELIVERY_FEE):"مجاني")+(FREE_DELIVERY_OVER!==null&&DELIVERY_FEE?"، ومجاني للطلبات فوق "+fmt(FREE_DELIVERY_OVER):"")+". لأي منطقة اسألنا على واتساب."],
  ["إمتى بيوصل الطلب؟",()=>"بتختار «بأسرع وقت» ("+DELIVERY_ETA+") أو موعد معين. ولو بدك تستلم من الدكانة: "+PICKUP_ETA+"."],
  ["كيف بدفع؟","نقدًا أو ببطاقة عند الاستلام — للموصّل أو بالدكانة."],
@@ -313,14 +322,14 @@ function sizeOf(p){const m=p.n.match(/(\d+(?:[.,]\d+)?)\s*(غرام|غ|مل|لت
  if(u==="غرام"||u==="غ")return {txt:v+" غرام",base:v/1000,bu:"كيلو"};if(u==="مل")return {txt:v+" مل",base:v/1000,bu:"لتر"};if(u==="لتر")return {txt:v+" لتر",base:v,bu:"لتر"};return {txt:v+" كيلو",base:v,bu:"كيلو"}}
 function baseName(n){return norm(n.split(" (")[0].replace(/[-–]/g," ").replace(/\d+(?:[.,]\d+)?\s*(غرام|غ|مل|لتر|كيلو|كغ|%)?/g," ")).replace(/\s+/g," ").trim()}
 function variantsOf(i){const p=PRODUCTS[i],b=baseName(p.n).split(" ").slice(0,2).join(" ");if(b.length<3)return[];
- return PRODUCTS.map((q,k)=>({q,k})).filter(o=>o.q.c===p.c&&baseName(o.q.n).split(" ").slice(0,2).join(" ")===b).slice(0,8)}
+ return PRODUCTS.map((q,k)=>({q,k})).filter(o=>o.q.c===p.c&&vis(o.q)&&baseName(o.q.n).split(" ").slice(0,2).join(" ")===b).slice(0,8)}
 function varLabel(q,p){const s=sizeOf(q);const a=q.n.split(" (")[0],bn=p.n.split(" (")[0];if(s&&sizeOf(p)&&s.txt!==sizeOf(p).txt)return s.txt;
  const wa=a.split(" "),wb=bn.split(" ");const diff=wa.filter(w=>!wb.includes(w)).join(" ");return diff||(s?s.txt:a)}
 const PAIRS={"معكرونة ونودلز":["صلصات وكاتشب","أجبان"],"صلصات وكاتشب":["معكرونة ونودلز"],"قهوة وشاي":["حليب","بسكوت","لواكر","سكر"],"حليب":["قهوة وشاي","بسكوت"],"حمص":["خضار","سلطات جاهزة","طحينة"],"سلطات جاهزة":["حمص","خضار"],"شيبس":["مشروبات","بمبا"],"بمبا":["مشروبات","بيسلي"],"بيسلي":["مشروبات","بمبا"],"خضار":["ورقيات","زيوت","سلطات جاهزة"],"ورقيات":["خضار"],"فواكه":["لبن ويوغورت"],"أجبان":["خضار","لبن ويوغورت"],"رز":["زيوت","مرقة وشوربة","معلبات"],"مشروبات":["شيبس","بمبا","بيسلي"],"شوكولاتة":["مشروبات حليب","قهوة وشاي"],"لبن ويوغورت":["فواكه","عسل ومربى"],"عسل ومربى":["لبنة","زبدة"]};
 function withIt(i){const p=PRODUCTS[i];const cs=PAIRS[p.c]||[];const all=PRODUCTS.map((q,k)=>({q,k})).filter(o=>o.k!=i&&o.q.p>0&&!o.q.oos);
  let L=all.filter(o=>cs.includes(o.q.c));try{JSON.parse(localStorage.getItem("dk_orders")||"[]").forEach(od=>{if(od.items&&od.items[p.n]!==undefined)Object.keys(od.items).forEach(n=>{const o=all.find(x=>x.q.n===n);if(o&&!L.includes(o))L.unshift(o)})})}catch(e){}
  return L.slice(0,10)}
-function similarOf(i){const p=PRODUCTS[i],V=new Set(variantsOf(i).map(o=>o.k));return PRODUCTS.map((q,k)=>({q,k})).filter(o=>o.k!=i&&!V.has(o.k)&&o.q.c===p.c).sort((a,b)=>(b.q.p>0)-(a.q.p>0)).slice(0,10)}
+function similarOf(i){const p=PRODUCTS[i],V=new Set(variantsOf(i).map(o=>o.k));return PRODUCTS.map((q,k)=>({q,k})).filter(o=>o.k!=i&&!V.has(o.k)&&o.q.c===p.c&&vis(o.q)).sort((a,b)=>(b.q.p>0)-(a.q.p>0)).slice(0,10)}
 let pdQty=1,pdIdx=-1;
 function openProduct(i){pdIdx=i;pdQty=1;renderProduct()}
 function renderProduct(){const i=pdIdx,p=PRODUCTS[i];if(!p)return;const imgs=[...(p.img?[p.img]:[]),...(Array.isArray(p.imgs)?p.imgs:[])];
@@ -373,10 +382,17 @@ function lineFor(i,v){
  return {label:`${p.n} × ${v}${dealNote}`,cost};
 }
 function drawGrid(){
- const L=PRODUCTS.map((p,i)=>({p,i})).filter(o=>(term?matchQ(o.p,term):(cur==="الكل"||(cur==="عروض"?o.p.s:cur==="المفضلة"?favs.has(o.p.n):cur.startsWith("G:")?(groupOf(o.p.c)===cur.slice(2)&&(!sub||o.p.c===sub)):o.p.c===cur)))&&(!fAvail||(o.p.p>0&&!o.p.oos))&&(!fSale||o.p.s));
+ const base=PRODUCTS.map((p,i)=>({p,i})).filter(o=>vis(o.p));let fz=false;
+ let L=base.filter(o=>(term?matchQ(o.p,term):(cur==="الكل"||(cur==="عروض"?o.p.s:cur==="المفضلة"?favs.has(o.p.n):cur.startsWith("G:")?(groupOf(o.p.c)===cur.slice(2)&&(!sub||o.p.c===sub)):o.p.c===cur)))&&(!fAvail||(o.p.p>0&&!o.p.oos))&&(!fSale||o.p.s));
  if(sortBy==="asc")L.sort((a,b)=>(a.p.p>0?a.p.p:1e9)-(b.p.p>0?b.p.p:1e9));else if(sortBy==="desc")L.sort((a,b)=>b.p.p-a.p.p);else if(sortBy==="name")L.sort((a,b)=>a.p.n.localeCompare(b.p.n,"ar"));else L.sort((a,b)=>((b.p.p>0)-(a.p.p>0))||(a.i-b.i));
- drawFbar(L.length);
- $("grid").innerHTML=L.length?L.map(({p,i})=>cardHtml(p,i)).join(""):(term?`<div class="none nores"><div class="nri">🔍</div><b>ما لقينا ولا نتيجة لـ «${esc(term)}»</b><span>جرّب كلمة أقصر أو كتابة ثانية (مثلًا «حليب» بدل «حليب تنوفا 3%»)، أو دوّر بالعبري.</span><div class="nrb"><button type="button" onclick="var q=document.getElementById('q');q.value='';q.dispatchEvent(new Event('input'));q.focus()">✕ امسح البحث</button><a href="https://wa.me/972502486206?text=${encodeURIComponent("مرحبا، بدي أسأل إذا في عندكم: "+term)}" target="_blank" rel="noopener">💬 اسألنا على واتساب</a></div></div>`:`<div class="none">${cur==="المفضلة"?"لسا ما ضفت إشي للمفضلة. دوس ♡ على أي غرض.":(fAvail||fSale)?"ما في منتجات بهالفلتر. جرّب تشيل الفلتر.":"ما لقينا هالغرض. جرب اسم ثاني."}</div>`);drawHome()}
+ if(term&&!L.length){L=base.filter(o=>fuzzyQ(o.p,term));fz=L.length>0}
+ const gk=[term,cur,sub,sortBy,fAvail,fSale].join("|");if(gk!==gridKey){gridKey=gk;gridN=GRID_PAGE}
+ gridL=L;drawFbar(L.length);
+ $("grid").innerHTML=L.length?(fz?`<div class="fzn">ما لقينا «${esc(term)}» بالزبط، هاي أقرب نتائج:</div>`:"")+L.slice(0,gridN).map(({p,i})=>cardHtml(p,i)).join("")+moreHtml():(term?`<div class="none nores"><div class="nri">🔍</div><b>ما لقينا ولا نتيجة لـ «${esc(term)}»</b><span>جرّب كلمة أقصر أو كتابة ثانية (مثلًا «حليب» بدل «حليب تنوفا 3%»)، أو دوّر بالعبري.</span><div class="nrb"><button type="button" onclick="var q=document.getElementById('q');q.value='';q.dispatchEvent(new Event('input'));q.focus()">✕ امسح البحث</button><a href="https://wa.me/972502486206?text=${encodeURIComponent("مرحبا، بدي أسأل إذا في عندكم: "+term)}" target="_blank" rel="noopener">💬 اسألنا على واتساب</a></div></div>`:`<div class="none">${cur==="المفضلة"?"لسا ما ضفت إشي للمفضلة. دوس ♡ على أي غرض.":(fAvail||fSale)?"ما في منتجات بهالفلتر. جرّب تشيل الفلتر.":"ما لقينا هالغرض. جرب اسم ثاني."}</div>`);watchMore();drawHome()}
+const GRID_PAGE=24;let gridN=GRID_PAGE,gridKey="",gridL=[],moreObs=null;
+function moreHtml(){const left=gridL.length-gridN;return left>0?`<div class="gmore" id="gmore"><button type="button" data-more="1">⬇ عرض المزيد (${left})</button></div>`:""}
+function moreNow(){if(gridN>=gridL.length)return;const from=gridN;gridN=Math.min(gridL.length,gridN+GRID_PAGE);const m=$("gmore");const h=gridL.slice(from,gridN).map(({p,i})=>cardHtml(p,i)).join("");if(m){m.insertAdjacentHTML("beforebegin",h);const left=gridL.length-gridN;if(left>0)m.querySelector("button").textContent=`⬇ عرض المزيد (${left})`;else m.remove()}watchMore()}
+function watchMore(){if(!("IntersectionObserver" in window))return;if(!moreObs)moreObs=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))moreNow()},{rootMargin:"600px"});moreObs.disconnect();const m=$("gmore");if(m)moreObs.observe(m)}
 function cardHtml(p,i){{
   const v=cart[i],isLeafy=p.u==="ربطة"||/نعنع|كزبرة|شبت|بقدونس|كرفس|بصل أخضر|خس|جرجير|سبانخ|ملوخية|سلق|زعتر أخضر|ميرمية/.test(p.n),isKilo=p.u==="كيلو"||((p.c==="خضار"||p.c==="فواكه"||p.c==="خضار وفواكه")&&!isLeafy);
   let ctr;
@@ -434,7 +450,7 @@ function forgotHtml(){const inC=new Set(Object.keys(cart).map(Number)),seen=new 
  const S=L.slice(0,10);if(!S.length)return "";
  return `<div class="shead">🤔 ممكن نسيت؟</div><div class="fgrow">${S.map(k=>{const p=PRODUCTS[k];return `<div class="fgc"><div class="fgi">${p.img?`<img src="${p.img}" alt="">`:`<span>${p.e}</span>`}</div><b>${p.n.split(" (")[0]}</b><div class="fgp"><span>${fmt(p.p)}</span><button type="button" data-fa="${k}" aria-label="أضف">+</button></div></div>`}).join("")}</div>`}
 function drawList(){
- const E=Object.entries(cart);drawShip();
+ const E=Object.entries(cart);drawShip();$("sheet").classList.toggle("empty",!E.length);
  if(!E.length){$("list").innerHTML=`<div class="cempty"><div>🛒</div><b>السلة فاضية</b><span>ضيف أغراض من الأقسام أو من المفضلة ❤️</span></div>`+laterHtml();$("tot").innerHTML="";return}
  $("list").innerHTML=E.map(([i,v])=>{const p=PRODUCTS[i],l=lineFor(i,v),reg=regularCost(i,v);
   const th=p.img?`<img src="${p.img}" alt="">`:`<span>${p.e}</span>`;
@@ -465,6 +481,7 @@ $("grid").onclick=e=>{const t=e.target;{const fb=t.closest&&t.closest("[data-fav
  if(t.dataset.amt!==undefined){openAmt(+t.dataset.amt)}
  if(t.dataset.ramt!==undefined){delete cart[t.dataset.ramt];upd()}};
 if($("home"))$("home").onclick=e=>$("grid").onclick(e);
+$("grid").addEventListener("click",e=>{if(e.target.closest("[data-more]"))moreNow()});
 if($("fbar")){$("fbar").onclick=e=>{const s=e.target.closest("[data-sub]");if(s){sub=s.dataset.sub;drawGrid();return}const t=e.target.closest("[data-ft]");if(t){if(t.dataset.ft==="favall"){let k=0;PRODUCTS.forEach((p,i)=>{if(favs.has(p.n)&&p.p>0&&!p.oos&&!cart[i]){cart[i]=1;k++}});upd();return}if(t.dataset.ft==="avail")fAvail=!fAvail;else fSale=!fSale;drawGrid()}};$("fbar").onchange=e=>{if(e.target.id==="sortSel"){sortBy=e.target.value;drawGrid()}}}
 if($("pg"))$("pg").onclick=e=>{if(e.target.id==="pg"){pgClose();return}
  {const c2=e.target.closest("[data-ch]");if(c2&&!c2.disabled){document.querySelectorAll(".chs [data-ch]").forEach(x=>x.classList.toggle("on",x===c2));return}}
@@ -527,22 +544,53 @@ function link(){$("send").href="https://wa.me/"+WHATSAPP+"?text="+encodeURICompo
 if($("mktChk"))$("mktChk").addEventListener("change",link);
 if($("phone"))$("phone").addEventListener("blur",()=>{const v=$("phone").value.trim();$("phone").classList.toggle("bad",!!v&&!phoneOk(v));if(v&&!phoneOk(v))$("err").textContent="رقم الهاتف مش صحيح. اكتبه هيك: 05XXXXXXXX";else if($("err").textContent.startsWith("رقم الهاتف"))$("err").textContent=""});
 $("open").addEventListener("click",link);
-$("send").onclick=e=>{link();if(!build().ok){e.preventDefault();$("err").textContent=reqMsg();return}$("err").textContent="";const o=recordOrder();for(const k in cart)delete cart[k];upd();setTimeout(()=>showConfirm(o),350)};
+let sending=false,pendingOrder=null;
+const ORDER_TIMEOUT=15000;
+function setSendBusy(b){const s=$("send"),c=$("copy");if(s){s.disabled=b;s.textContent=b?"⏳ عم نبعت الطلب…":"✅ أرسل الطلب"}if(c)c.disabled=b}
+function withTimeout(p,ms){return Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(Object.assign(new Error("timeout"),{code:"timeout"})),ms))])}
+async function saveOrderOnce(o){
+ try{await withTimeout(FB.createOrder(o),ORDER_TIMEOUT)}
+ catch(e){
+  // a retry after an uncertain failure: the earlier attempt may have reached the database already
+  if(FB.getOrder){const ex=await withTimeout(FB.getOrder(o.id),8000).catch(()=>null);if(ex)return}
+  throw e}}
+async function submitOrder(viaWa){
+ if(sending)return false;link();
+ if(!build().ok){$("err").textContent=reqMsg();return false}
+ if(navigator.onLine===false){$("err").textContent="📶 ما في إنترنت هلأ. تأكد من الاتصال وجرّب كمان مرة — سلتك محفوظة.";return false}
+ if(!FB.live&&!window.__FBMOCK){if(!viaWa){$("err").textContent="⚠️ ما قدرنا نوصل لقاعدة بيانات الدكانة هلأ. دوس «أرسل الطلب» عشان يروح على واتساب.";return false}
+  const o=prepareOrder();window.open(waLink(o.msg),"_blank");commitLocal(o);curNo=null;for(const k in cart)delete cart[k];upd();showConfirm(o,true,true);return true}
+ sending=true;setSendBusy(true);$("err").textContent="";
+ if(!pendingOrder)pendingOrder=prepareOrder();else{const fresh=prepareOrder();fresh.id=pendingOrder.id;fresh.no=pendingOrder.no;fresh.msg=fresh.msg.replace(/#DK-[\d-]+/,"#"+pendingOrder.no);pendingOrder=fresh}
+ const o=pendingOrder;let w=null;if(viaWa){try{w=window.open("","_blank")}catch(e){w=null}}
+ try{await saveOrderOnce(o)}
+ catch(e){if(w)try{w.close()}catch(_){}sending=false;setSendBusy(false);
+  $("err").textContent=(e&&e.code==="timeout")||navigator.onLine===false?"📶 الاتصال ضعيف وما تأكدنا إنو الطلب وصل. دوس «أرسل الطلب» كمان مرة — ما رح ينحسب مرتين.":"⚠️ ما انبعت الطلب ("+((e&&e.code)||"خطأ")+"). جرّب كمان مرة، سلتك محفوظة.";return false}
+ commitLocal(o);pendingOrder=null;curNo=null;for(const k in cart)delete cart[k];upd();sending=false;setSendBusy(false);
+ if(w){try{w.location.href=waLink(o.msg)}catch(e){}}
+ showConfirm(o,!!w);return true}
+$("send").onclick=e=>{e.preventDefault();submitOrder(true)};
 $("copy").onclick=async()=>{
  if(!build().ok){$("err").textContent=reqMsg();return}
- try{await navigator.clipboard.writeText(build().msg);{const o=recordOrder();for(const k in cart)delete cart[k];upd();setTimeout(()=>showConfirm(o),900)}$("err").textContent="اننسخ الطلب. افتح واتساب والصقه وابعته على 0"+WHATSAPP.slice(3)}
- catch(e){$("err").textContent="ما زبط النسخ. جرب الزر الأخضر."}
+ try{await navigator.clipboard.writeText(build().msg)}catch(e){}
+ await submitOrder(false)
 };
 
 // ===== إدارة الأغراض: لصاحب/مديري هالصفحة بس (صلاحية تعديل على الرابط) =====
 let isOwner=false,taps=0,tt,draft=[];
 const SHOP_EMAIL="ayhamamari@gmail.com";
 let ownerUser=null;
-FB.onAuth(u=>{ownerUser=u;isOwner=!!(u&&u.email&&u.email.toLowerCase()===SHOP_EMAIL);$("gear").style.display=isOwner?"flex":"none";if(isOwner)startOwner();if(u&&!isOwner){alert("هاد الحساب ("+u.email+") مش حساب صاحب الدكانة.");FB.signOut()}});
+FB.onAuth(u=>{ownerUser=u;isOwner=!!(u&&u.email&&u.email.toLowerCase()===SHOP_EMAIL);$("gear").style.display=isOwner?"flex":"none";if(isOwner)startOwner();try{drawCats();drawGrid()}catch(e){}if(u&&!isOwner){alert("هاد الحساب ("+u.email+") مش حساب صاحب الدكانة.");FB.signOut()}});
 async function ownerLogin(){if(isOwner)return openAdm();try{await FB.signInGoogle()}catch(e){alert("ما زبط الدخول: "+((e&&e.message)||e))}}
 window.ownerLogin=ownerLogin;
 $("em").onclick=()=>{taps++;clearTimeout(tt);tt=setTimeout(()=>taps=0,1500);if(taps>=5){taps=0;ownerLogin()}};
 $("gear")?.addEventListener?.("click",openAdm);
+function readyBox(){let el=$("readyBox");const nNo=PRODUCTS.filter(p=>!(p.p>0)).length;
+ const miss=[[DELIVERY_FEE===null,"سعر التوصيل (الزبون ما بيعرفه قبل ما يطلب)"],[!SHOP_HOURS,"ساعات العمل"],[!SHOP_LOCATION,"عنوان الدكانة"],[!DELIVERY_AREAS,"مناطق التوصيل"],[nNo>0,nNo+" منتج بدون سعر (مخفيين عن الزبائن لحد ما تسعّرهن)"]].filter(x=>x[0]).map(x=>x[1]);
+ if(!miss.length){if(el)el.remove();return}
+ if(!el){el=document.createElement("div");el.id="readyBox";el.className="readybox";const box=document.querySelector("#adm .box");box.insertBefore(el,$("cfgBox"))}
+ el.innerHTML=`<b>📋 ناقص قبل ما تنشر الموقع للزبائن:</b><ul>${miss.map(m=>`<li>${esc(m)}</li>`).join("")}</ul><button type="button" class="sv svg" id="readyGo">⚙️ افتح الإعدادات</button>`;
+ $("readyGo").onclick=()=>{const c=$("cfgBox");c.open=true;if(!$("cfSave"))renderCfg();c.scrollIntoView({block:"start"})}}
 function impPending(){const have=new Set(PRODUCTS.map(p=>p.id));return (window.__IMPORT||[]).filter(p=>p&&p.id&&!have.has(p.id))}
 function impBanner(){let el=$("impBox");const L=impPending();if(!L.length){if(el)el.remove();return}
  if(!el){el=document.createElement("div");el.id="impBox";el.className="impbox";const box=document.querySelector("#adm .box");box.insertBefore(el,box.querySelector(".ostbox")||box.firstChild)}
@@ -553,7 +601,7 @@ function openAdm(){
  draft=PRODUCTS.map((p,k)=>({...p,_k:k}));const nDraft=applyDraft();admQ="";if($("admQ"))$("admQ").value="";
  const nNo=PRODUCTS.filter(p=>!(p.p>0)).length;
  if(!admGrp||(admGrp==="$0"&&!nNo)||(admGrp!=="$0"&&admGrp!=="*"&&!draft.some(p=>groupOf(p.c)===admGrp)))admGrp=nNo?"$0":((groupsPresent()[0]||{}).n||"*");
- renderAdmin();impBanner();
+ renderAdmin();impBanner();readyBox();
  $("am").style.color="#b26a00";$("am").textContent=nDraft?`✏️ رجّعنالك تعديلات ما انحفظت على ${nDraft} ${nDraft===1?"منتج":"منتجات"} — دوس «احفظ» عليهن.`:"";$("adm").style.display="flex";
 }
 let admGrp="",admQ="";
@@ -945,14 +993,18 @@ if($("cfgBox"))$("cfgBox").addEventListener("click",async e=>{
 // ===== الطلبات (لصاحب الدكانة، لايف من قاعدة البيانات) =====
 let ORD=[],ordSeen=null,ordFil="open",ordUnsub=null;
 const ST_ADM=[["0","✓ استلمنا"],["1","📦 تجهيز"],["2","✓ جاهز"],["3","🛵 خرج"],["4","📍 وصل"],["5","✅ تم"],["-1","❌ ملغي"]];
-function startOwner(){if(ordUnsub)return;ordUnsub=FB.watchAllOrders(L=>{const fresh=ordSeen?L.filter(o=>!ordSeen.has(o.id)):[];ordSeen=new Set(L.map(o=>o.id));ORD=L;drawOrders();
+const S_=v=>typeof v==="string"?v:(v==null?"":String(v)).slice(0,500);
+function safeOrder(o){o=o&&typeof o==="object"?o:{};const n=x=>isFinite(+x)?+x:0;const st=Number.isInteger(+o.st)&&+o.st>=-1&&+o.st<=5?+o.st:0;
+ return {...o,id:S_(o.id),no:S_(o.no)||"?",ts:n(o.ts),st,total:n(o.total),name:S_(o.name),phone:S_(o.phone),addr:S_(o.addr),ship:S_(o.ship),pay:S_(o.pay),notes:S_(o.notes),eta:S_(o.eta),note:S_(o.note),
+  lines:Array.isArray(o.lines)?o.lines.filter(l=>l&&typeof l==="object").map(l=>({n:S_(l.n),q:typeof l.q==="number"||typeof l.q==="string"?l.q:"?",c:n(l.c)})):[]}}
+function startOwner(){if(ordUnsub)return;ordUnsub=FB.watchAllOrders(L0=>{const L=(Array.isArray(L0)?L0:[]).map(safeOrder);const fresh=ordSeen?L.filter(o=>!ordSeen.has(o.id)):[];ordSeen=new Set(L.map(o=>o.id));ORD=L;drawOrders();
   if(fresh.length){beep();toast(`🛎️ طلب جديد: <bdi dir="ltr">#${esc(fresh[0].no)}</bdi> — ${esc(fresh[0].name||"")} • ${fmt(fresh[0].total||0)}`,()=>{openAdm()});const g=$("gear");if(g)g.classList.add("ping")}},e=>{const el=$("ordList");if(el)el.innerHTML=`<p class="u">ما قدرنا نحمّل الطلبات: ${esc(e.message||e)}</p>`})}
 function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.15;o.start();setTimeout(()=>{o.frequency.value=1320},150);setTimeout(()=>{o.stop();c.close()},320)}catch(e){}}
 function drawOrders(){const el=$("ordList");if(!el)return;const open=ORD.filter(o=>o.st>=0&&o.st<5);
  $("ordNew").textContent=open.length?open.length+" مفتوحة":"";
  $("ordFil").innerHTML=[["open","مفتوحة",open.length],["all","الكل",ORD.length]].map(([k,t,n])=>`<button type="button" data-of="${k}" class="${ordFil===k?"on":""}">${t} <em>${n}</em></button>`).join("");
  const L=ordFil==="open"?open:ORD;
- el.innerHTML=L.length?L.map(o=>{const ph=normPhone(o.phone||"");const wa=ph&&phoneOk(ph)?"972"+ph.slice(1):"";
+ el.innerHTML=L.length?L.map(o=>{try{const ph=normPhone(o.phone||"");const wa=ph&&phoneOk(ph)?"972"+ph.slice(1):"";
   return `<div class="ocard adm-o${o.cancelReq&&o.st>=0?" creq":""}" data-oid="${esc(o.id)}"><div class="oh"><b><bdi dir="ltr">#${esc(o.no)}</bdi> • ${esc(o.name||"")}</b><span>${tsTxt(o.ts)}</span></div>
   ${o.cancelReq&&o.st>=0?`<div class="tln warn">⚠️ الزبون طلب إلغاء الطلب</div>`:""}
   <div class="oi"><b>${fmt(o.total||0)}${o.delUnknown?" + توصيل":""}</b> • ${esc(o.ship||"")} • ${esc(o.pay||"")}</div>
@@ -960,7 +1012,7 @@ function drawOrders(){const el=$("ordList");if(!el)return;const open=ORD.filter(
   <div class="oitems">${(o.lines||[]).map(l=>esc(l.n.split(" (")[0])+" "+esc(qTxt(l.q))).join("، ")}</div>${o.notes?`<div class="oitems">📝 ${esc(o.notes)}</div>`:""}
   <div class="ost">${ST_ADM.map(([v,t])=>`<button type="button" data-os="${v}" class="${String(o.st)===v?"on":""}">${t}</button>`).join("")}</div>
   <div class="oext"><input data-oeta placeholder="⏱️ الوقت المتوقع" value="${esc(o.eta&&o.st>0?o.eta:"")}"><input data-onote placeholder="📝 ملاحظة للزبون" value="${esc(o.note||"")}"></div>
-  <div class="otpl"><button type="button" data-tp="⚠️ أحد المنتجات غير متوفر: ">⚠️ غير متوفر</button><button type="button" data-tp="🔄 تم استبدال منتج: ">🔄 استبدال</button><button type="button" data-osave>💾 حفظ</button>${wa?`<a target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(stMsg(o.no,o.st,o.eta,o.note))}">💬 واتساب</a>`:""}</div></div>`}).join(""):`<p class="u">${ordFil==="open"?"ما في طلبات مفتوحة 👌":"لسا ما في طلبات."}</p>`}
+  <div class="otpl"><button type="button" data-tp="⚠️ أحد المنتجات غير متوفر: ">⚠️ غير متوفر</button><button type="button" data-tp="🔄 تم استبدال منتج: ">🔄 استبدال</button><button type="button" data-osave>💾 حفظ</button>${wa?`<a target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(stMsg(o.no,o.st,o.eta,o.note))}">💬 واتساب</a>`:""}</div></div>`}catch(err){return `<div class="ocard"><div class="tln warn">⚠️ طلب فيه بيانات تالفة (${esc(String(o&&o.id||""))}) — ما انعرض</div></div>`}}).join(""):`<p class="u">${ordFil==="open"?"ما في طلبات مفتوحة 👌":"لسا ما في طلبات."}</p>`}
 if($("ostBox"))$("ostBox").addEventListener("click",async e=>{const f=e.target.closest("[data-of]");if(f){ordFil=f.dataset.of;drawOrders();return}
  const card=e.target.closest("[data-oid]");if(!card)return;const o=ORD.find(x=>x.id===card.dataset.oid);if(!o)return;
  const tp=e.target.closest("[data-tp]");if(tp){const n=card.querySelector("[data-onote]");n.value=tp.dataset.tp;n.focus();return}
