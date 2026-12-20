@@ -1,0 +1,12 @@
+{
+  "name": "dukkaneh-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
+}
